@@ -348,7 +348,20 @@ const DB = (function () {
     return Math.max(2, total + 2 - ventana - POZOS_MARGEN_FILAS);
   }
 
-  async function loadPozos() {
+  /* Una sola descarga a la vez: varias pantallas piden los pozos al mismo tiempo y, si dos
+     descargas se cruzan y la que termina al último trae una copia atrasada de la hoja,
+     borraba las filas nuevas de la otra pero dejaba el contador de filas adelantado. La app
+     se quedaba pidiendo filas que aún no existían y mostraba "sin comunicación". */
+  var pozosEnCurso = null;
+  function loadPozos() {
+    if (!pozosEnCurso)
+      pozosEnCurso = cargarPozos().finally(function () {
+        pozosEnCurso = null;
+      });
+    return pozosEnCurso;
+  }
+
+  async function cargarPozos() {
     var now = Date.now();
     if (cache.pozos.ts && now - cache.pozos.ts < TTL && cache.pozos.rows.length)
       return cache.pozos.rows;
@@ -378,13 +391,20 @@ const DB = (function () {
       if (previas.length && cache.pozos.next && desde && !r.completo)
         nuevasLineas = lineas.slice(Math.max(0, cache.pozos.next - desde));
       var nuevas = parsePozos(nuevasLineas);
-      // Nunca retroceder en el tiempo (CDN de Google atrasado)
-      var corte = previas.length ? parseDate(previas[previas.length - 1].ts) : null;
-      if (corte)
+      // Nunca retroceder en el tiempo (CDN de Google atrasado). Las filas con la misma hora
+      // que la última conocida solo entran si no están ya (varios pozos comparten la hora).
+      var ultimaPrevia = previas.length ? previas[previas.length - 1] : null;
+      var corte = ultimaPrevia ? parseDate(ultimaPrevia.ts) : null;
+      if (corte) {
+        var yaEstan = {};
+        for (var i = previas.length - 1; i >= 0 && previas[i].ts === ultimaPrevia.ts; i--)
+          yaEstan[previas[i].pozo] = true;
         nuevas = nuevas.filter(function (row) {
           var d = parseDate(row.ts);
-          return d && d >= corte;
+          if (!d || d < corte) return false;
+          return !(row.ts === ultimaPrevia.ts && yaEstan[row.pozo]);
         });
+      }
       var filas = r.completo || !previas.length ? nuevas : previas.concat(nuevas);
 
       cache.pozos.rows = filas;
@@ -402,7 +422,7 @@ const DB = (function () {
       console.warn("[DB] Pozos fetch failed:", e.message);
       if (!cache.pozos.rows.length) {
         var s = safeGet("tn_pz");
-        if (s) Object.assign(cache.pozos, s);
+        if (s) Object.assign(cache.pozos, s, { next: 0 });
       }
     }
     return cache.pozos.rows;
@@ -893,7 +913,9 @@ const DB = (function () {
   var sERB = safeGet("tn_erb");
   if (sERB) { Object.assign(cache.erb, sERB); cache.erb.ts = 0; }
   var sPZ = safeGet("tn_pz");
-  if (sPZ) { Object.assign(cache.pozos, sPZ); cache.pozos.ts = 0; }
+  // La posición guardada no se usa: una sesión anterior pudo dejarla adelantada. La primera
+  // descarga se ubica con el resumen y une las filas por hora.
+  if (sPZ) { Object.assign(cache.pozos, sPZ); cache.pozos.ts = 0; cache.pozos.next = 0; }
   var sCO = safeGet("tn_coords");
   if (sCO) Object.assign(cache.coordenadas, sCO);
 
