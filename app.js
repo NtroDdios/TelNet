@@ -71,6 +71,23 @@ const TRANSLATIONS = {
     "E.R.B": "E.R.B",
     Pozos: "Wells",
     "Mapa General": "General Map",
+    // Generadores
+    Generadores: "Generators",
+    "Lectura del controlador de cada sitio, con cada reporte del pozo":
+      "Controller reading for each site, updated with every well report",
+    "dato que aún no envía el equipo de campo": "value the field unit does not send yet",
+    pendiente: "pending",
+    Alimenta: "Feeds",
+    Falla: "Fault",
+    "Pozo en paro": "Well stopped",
+    "último estado conocido": "last known state",
+    "lecturas de": "readings from",
+    Código: "Code",
+    Carga: "Load",
+    "Horas de operación": "Running hours",
+    "Controlador del generador": "Generator controller",
+    CONTROLADOR: "CONTROLLER",
+    Generador: "Generator",
     Ajustes: "Settings",
     // ERB list
     Estación: "Station",
@@ -1998,7 +2015,190 @@ on("pozos", async () => {
   );
 });
 
+/* ──────────────────────────────────────────────
+   GENERADORES (arriba de la lista de pozos)
+   Un generador por sitio: los pozos dobles (…D / …H) comparten el suyo, así que se
+   agrupan por el nombre sin la letra. Las lecturas salen de la fila más reciente de
+   cualquiera de sus pozos (el Mega manda los mismos datos del generador en ambas).
+────────────────────────────────────────────── */
+const FALLAS_GEN = {
+  8: "PARO EMERGENCIA",
+  9: "SOBRE VELOCIDAD",
+  10: "BAJA VELOCIDAD",
+  11: "PÉRDIDA DE SEÑAL VELOCIDAD",
+  12: "SOBRE FRECUENCIA",
+  13: "BAJA FRECUENCIA",
+  14: "SOBRE VOLTAJE GEN",
+  15: "BAJO VOLTAJE GEN",
+  16: "SOBRE CORRIENTE",
+  17: "FALLA EN ARRANQUE",
+  18: "ALTA TEMP MOTOR",
+  19: "BAJA PRESIÓN ACEITE",
+  20: "PÉRDIDA DE FRECUENCIA",
+  21: "ENTRADA DE PARO EXTERNA",
+  24: "ALTA TEMP MOTOR (ADVERTENCIA)",
+  25: "BAJA PRESIÓN ACEITE (ADVERTENCIA)",
+};
+
+function sitiosGenerador(pozos) {
+  const nombres = new Set(pozos.map((p) => p.nombre));
+  const sitios = new Map();
+  pozos.forEach((p) => {
+    const m = p.nombre.match(/^(.*\d)([DH])$/);
+    const otro = m && m[1] + (m[2] === "D" ? "H" : "D");
+    const base = m && nombres.has(otro) ? m[1] : p.nombre;
+    if (!sitios.has(base)) sitios.set(base, []);
+    sitios.get(base).push(p);
+  });
+  return [...sitios].map(([nombre, miembros]) => {
+    miembros.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    // El pozo con el dato más reciente representa al generador
+    const fechas = miembros.map((p) => DB.parseDate(p.ts));
+    let i = 0;
+    fechas.forEach((f, j) => {
+      if (f && (!fechas[i] || f > fechas[i])) i = j;
+    });
+    const p = miembros[i];
+    const f = fechas[i];
+    const lat = p.latest || {};
+    const texto = lat.texto || "";
+    const cod = /FALLA GENERADOR COD:(\d+)/.exec(texto);
+    return {
+      nombre,
+      alimenta: miembros.map((x) => x.nombre.replace(/^\S+\s+/, "")).join(" · "),
+      f,
+      lat,
+      inactivo: !f || Date.now() - f > POZO_INACTIVO_MS,
+      stale: DB.isStale(p.ts),
+      falla: cod ? FALLAS_GEN[cod[1]] || `${_t("Código")} ${cod[1]}` : null,
+      paroPozo: !cod && lat.tipo === "ALARMA",
+    };
+  });
+}
+
+/* Íconos de la pantalla del controlador (dibujo propio, mismo significado que el equipo) */
+const ICONOS_GEN = {
+  gen: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2" y="6" width="9" height="6" rx="1"/><rect x="11" y="7.5" width="3" height="3"/><rect x="4" y="3.5" width="5" height="2"/><rect x="2" y="12.5" width="2" height="1.5"/><rect x="9" y="12.5" width="2" height="1.5"/></svg>',
+  carga: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 14V8l3-2v2l3-2v2l3-2V3h2v3h2v8z"/></svg>',
+  bat: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="4.5" width="13" height="9" rx="1"/><path d="M4 3v1.5M12 3v1.5M4 9h3M10 9h3M11.5 7.5v3"/></svg>',
+  temp: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 2v8M6 4h4M2 12c1.3 1 2.7 1 4 0s2.7-1 4 0 2.7 1 4 0"/><circle cx="8" cy="10" r="1.3"/></svg>',
+  aceite: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 8h8l4-3v2l-3 4H4z"/><path d="M13.5 9.5v2"/></svg>',
+};
+
+/* Potencia de placa (kW) para calcular el % de carga como el controlador.
+   Todos los sitios tienen el mismo equipo: generador a gas STGK ST30GFQ, 30 kW
+   (alternador HJI-30, 37.5 kVA × FP 0.8). Si un sitio cambia de equipo, se agrega
+   en GEN_KW_POR_SITIO con su nombre. */
+const GEN_KW_NOMINAL = 30;
+const GEN_KW_POR_SITIO = {};
+
+/* Carátula del controlador del generador.
+   Hoy llegan V, Hz, temperatura y RPM. Los demás campos (gA, gKW, gBat, gOil, gHoras,
+   gModo, gNormal, gCarga) todavía no existen en la hoja: mientras no lleguen se
+   muestran como "--" y las luces punteadas (pendiente). */
+function tarjetaGenerador(g) {
+  const { lat } = g;
+  const num = (x, d, u) =>
+    x == null ? `<b class="fp-pd">--${u}</b>` : `${x.toFixed(d)}${u}`;
+  const kw = lat.gKW;
+  const nominal = GEN_KW_POR_SITIO[g.nombre] || GEN_KW_NOMINAL;
+  const pct = kw != null && nominal ? (kw / nominal) * 100 : null;
+  // 0 °C = el controlador no tiene sensor de temperatura conectado
+  const temp = lat.temp ? lat.temp : null;
+  // Luz: "v" verde, "a" ámbar, "r" roja parpadeando, "p" sin dato (punteada), "" apagada
+  const luz = (c) => `<span class="fp-led ${c}"></span>`;
+  const conDato = (v, siVerdad) => (v == null ? "p" : v ? siVerdad : "");
+  const modo = (m) => (lat.gModo == null ? "p" : lat.gModo === m ? "a" : "");
+  const trabajando = !g.stale && (lat.gRPM || 0) > 300;
+  const cargaLinea = lat.gCarga ? " v" : "";
+
+  let chip;
+  if (g.stale) chip = `<span class="gen-chip off">${_t("Sin comunicación")}</span>`;
+  else if (g.falla) chip = `<span class="gen-chip falla">${_t("Falla")}</span>`;
+  else if (g.paroPozo) chip = `<span class="gen-chip off">${_t("Pozo en paro")}</span>`;
+  else chip = `<span class="gen-chip ok">${_t("Operando")}</span>`;
+
+  let nota = "";
+  if (g.stale) nota = _t("último estado conocido");
+  else if (lat.valsTs && lat.valsTs !== lat.ts)
+    nota = `${_t("lecturas de")} ${haceCuanto(DB.parseDate(lat.valsTs))}`;
+
+  return `<article class="gen-card">
+    <div class="gen-top">
+      <div class="gen-nom">${esc(g.nombre)}<small>${_t("Alimenta")}: ${esc(g.alimenta)}</small></div>
+      ${chip}
+    </div>
+    <div class="fp" role="img" aria-label="${esc(_t("Controlador del generador"))} ${esc(g.nombre)}">
+      <div class="fp-tit"><b>${_t("CONTROLADOR")} · ${esc(g.nombre)}</b><span>${_t("Generador")}</span></div>
+      <div class="fp-mid">
+        <div class="fp-ind">
+          <div>Alarm${luz(g.falla ? "r" : "")}</div>
+          <div>Status${luz(trabajando ? "v" : "")}</div>
+        </div>
+        <div class="fp-lcd${g.stale ? " apagado" : ""}"><div>
+          <div class="fp-r d">${ICONOS_GEN.gen}<span>${num(lat.vll, 0, "V")}</span><span>${num(lat.freq, 1, "Hz")}</span></div>
+          <div class="fp-r">${ICONOS_GEN.carga}<span>${num(lat.gA, 1, "A")}</span><span>${num(kw, 1, "kW")}</span><span>${num(pct, 0, "%")}</span></div>
+          <div class="fp-r d">${ICONOS_GEN.bat}<span>${num(lat.gBat, 1, "V")}</span><span>${num(lat.gRPM, 0, "RPM")}</span></div>
+          <div class="fp-r d">${ICONOS_GEN.temp}<span>${num(temp, 0, "°C")}</span><span>${ICONOS_GEN.aceite}${num(lat.gOil, 0, "kPa")}</span></div>
+          <div class="fp-st${g.falla ? " falla" : ""}">${g.falla ? esc(g.falla) : "Gen Normal"}</div>
+        </div></div>
+        <div class="fp-keys" aria-hidden="true"><span></span><span class="fp-k">▲</span><span></span><span class="fp-k">⌂</span><span></span><span class="fp-k">⚙</span><span></span><span class="fp-k">▼</span><span></span></div>
+      </div>
+      <div class="fp-bot">
+        <div class="fp-carga">
+          <div class="fp-box">${_t("Carga")}<i>${ICONOS_GEN.carga}</i></div>
+          <span class="fp-linea${cargaLinea}"></span>
+          <div class="fp-modo">Gen Normal${luz(conDato(lat.gNormal, "v"))}</div>
+          <span class="fp-linea${cargaLinea}"></span>
+          <div class="fp-box">Genset<i>${ICONOS_GEN.gen}</i></div>
+        </div>
+        <div class="fp-modos" aria-hidden="true">
+          <div class="fp-modo">Auto${luz(modo("auto"))}<i></i></div>
+          <div class="fp-modo">Manual${luz(modo("manual"))}<i></i></div>
+          <div class="fp-modo">Stop${luz(modo("stop"))}<i class="stop"></i></div>
+          <div class="fp-modo">Start<span class="fp-led oculto"></span><i class="start"></i></div>
+        </div>
+      </div>
+    </div>
+    <div class="gen-pie">
+      <span>${_t("Último dato")}: <b>${esc(haceCuanto(g.f))}</b>${nota ? ` · ${esc(nota)}` : ""}</span>
+      <span>${_t("Horas de operación")}: ${lat.gHoras == null ? `<b class="fp-pend">${_t("pendiente")}</b>` : `<b>${lat.gHoras.toLocaleString("es-MX")} h</b>`}</span>
+    </div>
+  </article>`;
+}
+
+function renderGeneradores() {
+  const box = el("gen-panel");
+  if (!box) return;
+  const sitios = sitiosGenerador(DB.getPozos());
+  if (!sitios.length) {
+    box.innerHTML = "";
+    return;
+  }
+  const activos = sitios.filter((g) => !g.inactivo);
+  const inactivos = sitios.filter((g) => g.inactivo).sort((a, b) => (b.f || 0) - (a.f || 0));
+  box.innerHTML = `
+    <div class="gen-head">
+      <div>
+        <h3>${_t("Generadores")}</h3>
+        <p>${_t("Lectura del controlador de cada sitio, con cada reporte del pozo")}</p>
+      </div>
+      <span class="gen-leyenda"><span class="fp-led p"></span> / <b class="fp-pend">--</b> = ${_t("dato que aún no envía el equipo de campo")}</span>
+    </div>
+    <div class="gen-grid">${activos.map(tarjetaGenerador).join("")}</div>
+    ${
+      inactivos.length
+        ? `<div class="gen-inact"><h4>${_t("Sin reportar en más de 7 días")}</h4>${inactivos
+            .map(
+              (g) => `<div><b>${esc(g.nombre)}</b><span>${_t("Sin reportar desde")} ${esc(haceCuanto(g.f))}</span><span>${_t("Alimenta")}: ${esc(g.alimenta)}</span></div>`,
+            )
+            .join("")}</div>`
+        : ""
+    }`;
+}
+
 function renderPozosList() {
+  renderGeneradores();
   let list = DB.getPozos();
   if (_pzFilter !== "all") list = list.filter((p) => p.estado === _pzFilter);
   if (_pzSearch)
