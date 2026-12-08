@@ -713,12 +713,18 @@ var IDX_G2_COMBUSTIBLE = 7;
 /* Pone los títulos de N-AA en la fila 1 si faltan (no toca A-M). */
 function asegurarEncabezadosG2(sheet) {
   var props = PropertiesService.getScriptProperties();
-  if (props.getProperty("encabezados_g2") === "1") return;
-  var rango = sheet.getRange(1, 14, 1, COLUMNAS_G2.length);
+  if (props.getProperty("encabezados_g2_v2") === "1") return;
+  var titulos = COLUMNAS_G2.concat(COLUMNAS_GEN_SIEMPRE);
+  var rango = sheet.getRange(1, 14, 1, titulos.length);
   var actuales = rango.getValues()[0];
-  if (actuales.every(function (v) { return v === ""; })) rango.setValues([COLUMNAS_G2]);
-  props.setProperty("encabezados_g2", "1");
+  // Sólo llena las celdas de título vacías; no cambia títulos que alguien haya editado.
+  rango.setValues([actuales.map(function (v, i) { return v === "" ? titulos[i] : v; })]);
+  props.setProperty("encabezados_g2_v2", "1");
 }
+
+// Columnas AB-AE: V, Hz, temperatura y RPM del generador (arreglo "g", todos los Mega),
+// escritas en TODA fila, también ALARMA. H-K siguen vacías en ALARMA como siempre.
+var COLUMNAS_GEN_SIEMPRE = ["GEN VLL", "GEN HZ", "GEN TEMP", "GEN RPM"];
 
 /* Decide el tipo de fila (DATO / ALARMA / RESTABLECIDO), manda correo si cambia el estado
    y escribe la fila de 13 columnas en DATOS. */
@@ -793,6 +799,11 @@ function registrarEvento(sheet, timestampStr, nombreFinal, datosVar, g, presion,
     if (x === 32767 || (k === IDX_G2_COMBUSTIBLE && x > 100)) x = NaN;
     fila.push(isFinite(x) ? x : "");
   }
+  // AB-AE (orden de g: [VLL, temp, Hz, RPM, falla])
+  [0, 2, 1, 3].forEach(function (j) {
+    var y = Number(g[j]);
+    fila.push(isFinite(y) ? y : "");
+  });
 
   asegurarEncabezadosG2(sheet);
   sheet.appendRow(fila);

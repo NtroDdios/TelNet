@@ -229,6 +229,11 @@ const DB = (function () {
           gModo: MODOS_GEN[toN(p[24])] || null,
           gNormal: aBool(p[25]),
           gCarga: aBool(p[26]),
+          // AB-AE: V, Hz, temperatura y RPM del generador, también en filas de ALARMA
+          gVLL: toN(p[27]),
+          gHz: toN(p[28]),
+          gTemp: toN(p[29]),
+          gRPM2: toN(p[30]),
         };
       })
       .filter(Boolean);
@@ -343,7 +348,7 @@ const DB = (function () {
   }
 
   /* ── Pozos: solo los últimos 7 días (la pestaña DATOS completa pesa ~26 MB) ──
-     Misma técnica que E41 (&range=A{fila}:AA). La cota inferior sale de RESUMEN_POZOS y
+     Misma técnica que E41 (&range=A{fila}:AE). La cota inferior sale de RESUMEN_POZOS y
      POZOS_HOY: la suma de "muestras" nunca pasa del número real de filas, porque el
      resumen se salta filas (pozo DESCONOCIDO, filas fuera de orden). */
   var POZOS_VENTANA_DIAS = 7;
@@ -351,7 +356,7 @@ const DB = (function () {
   var POZOS_COMPLETO = false; // true después de pedir la historia completa a mano
 
   async function fetchPozosDesde(fila) {
-    var url = POZOS_CSV + "&range=A" + fila + ":AA&t=" + Date.now();
+    var url = POZOS_CSV + "&range=A" + fila + ":AE&t=" + Date.now();
     var res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     var lines = (await res.text()).split(/\r?\n/).filter(function (l) {
@@ -889,7 +894,7 @@ const DB = (function () {
   // Columnas N-AA del generador: también vienen en filas de ALARMA, así que se toman
   // de la fila más reciente que las tenga, aparte de las lecturas del pozo.
   var GEN_KEYS = ["gIA", "gIB", "gIC", "gA", "gKW", "gFP", "gBat", "gOil", "gComb", "gHoras",
-    "gMin", "gArranques", "gModo", "gNormal", "gCarga"];
+    "gMin", "gArranques", "gModo", "gNormal", "gCarga", "gVLL", "gHz", "gTemp", "gRPM2"];
   function getPozoLatest(nombre) {
     var rows = cache.pozos.rows;
     var latest = null;

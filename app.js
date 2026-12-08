@@ -2157,12 +2157,19 @@ function tarjetaGenerador(g) {
   const nominal = GEN_KW_POR_SITIO[g.nombre] || GEN_KW_NOMINAL;
   const pct = kw != null && nominal ? (kw / nominal) * 100 : null;
   // 0 °C = el controlador no tiene sensor de temperatura conectado
-  const temp = lat.temp ? lat.temp : null;
+  // V, Hz, temperatura y RPM: columnas AB-AE (llegan también en filas de ALARMA);
+  // en filas anteriores a esas columnas, H-K de la última lectura con el pozo operando.
+  const al = (nuevo, viejo) => (nuevo != null ? nuevo : viejo);
+  const vll = al(lat.gVLL, lat.vll);
+  const hz = al(lat.gHz, lat.freq);
+  const rpm = al(lat.gRPM2, lat.gRPM);
+  const genAlMomento = lat.gVLL != null;
+  const temp = al(lat.gTemp, lat.temp) || null;
   // Luz: "v" verde, "a" ámbar, "r" roja parpadeando, "p" sin dato (punteada), "" apagada
   const luz = (c) => `<span class="fp-led ${c}"></span>`;
   const conDato = (v, siVerdad) => (v == null ? "p" : v ? siVerdad : "");
   const modo = (m) => (lat.gModo == null ? "p" : lat.gModo === m ? "a" : "");
-  const trabajando = !g.stale && (lat.gRPM || 0) > 300;
+  const trabajando = !g.stale && (rpm || 0) > 300;
   const cargaLinea = lat.gCarga ? " v" : "";
 
   let chip;
@@ -2173,7 +2180,7 @@ function tarjetaGenerador(g) {
 
   let nota = "";
   if (g.stale) nota = _t("último estado conocido");
-  else if (lat.valsTs && lat.valsTs !== lat.ts)
+  else if (!genAlMomento && lat.valsTs && lat.valsTs !== lat.ts)
     nota = `${_t("lecturas de")} ${haceCuanto(DB.parseDate(lat.valsTs))}`;
 
   return `<article class="gen-card">
@@ -2189,9 +2196,9 @@ function tarjetaGenerador(g) {
           <div>Status${luz(trabajando ? "v" : "")}</div>
         </div>
         <div class="fp-lcd${g.stale ? " apagado" : ""}"><div>
-          <div class="fp-r d">${ICONOS_GEN.gen}<span>${num(lat.vll, 0, "V")}</span><span>${num(lat.freq, 1, "Hz")}</span></div>
+          <div class="fp-r d">${ICONOS_GEN.gen}<span>${num(vll, 0, "V")}</span><span>${num(hz, 1, "Hz")}</span></div>
           <div class="fp-r">${ICONOS_GEN.carga}<span>${num(lat.gA, 1, "A")}</span><span>${num(kw, 1, "kW")}</span><span>${num(pct, 0, "%")}</span></div>
-          <div class="fp-r d">${ICONOS_GEN.bat}<span>${num(lat.gBat, 1, "V")}</span><span>${num(lat.gRPM, 0, "RPM")}</span></div>
+          <div class="fp-r d">${ICONOS_GEN.bat}<span>${num(lat.gBat, 1, "V")}</span><span>${num(rpm, 0, "RPM")}</span></div>
           <div class="fp-r d">${ICONOS_GEN.temp}<span>${num(temp, 0, "°C")}</span><span>${ICONOS_GEN.aceite}${num(lat.gOil, 0, "kPa")}</span></div>
           <div class="fp-st${g.falla ? " falla" : ""}">${g.falla ? esc(g.falla) : "Gen Normal"}</div>
         </div></div>
