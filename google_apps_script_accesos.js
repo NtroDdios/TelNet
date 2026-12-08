@@ -1,11 +1,24 @@
 /**
- * SISTEMA INTEGRAL EBANO & HISTORIAL DE ACCESOS - V6.1 (seguro)
- * - Mantiene la estructura de 13 columnas para aplicaciones de telemetría en "DATOS".
+ * SISTEMA INTEGRAL EBANO & HISTORIAL DE ACCESOS - V6.2 (seguro)
+ * - "DATOS": columnas A-M sin cambios (telemetría, Looker, resúmenes); N-AE con el generador.
  * - Registro de eventos de pozos y uso de GmailApp.
  * - Autenticación del lado del servidor: contraseñas con hash + sal, tokens firmados (HMAC),
  *   control de roles en cada acción y bloqueo por intentos fallidos.
  *
- * CAMBIOS CONTRA V6.0 (traídos de la V5.2 del editor):
+ * CAMBIOS V6.2 (2026-12-08):
+ *  1. SUFIJOS_POR_POZO: excepción de D/H por pozo. CORCOVADO 1006: ID 2 = D, ID 5 = H
+ *     (verificado en campo). corregirHistorialCorcovado ya se aplicó (48 720 filas).
+ *  2. Columnas N-AA: generador completo (arreglo "g2" de la V28.4): corrientes, kW, FP,
+ *     batería, aceite, combustible, horas, arranques, modo, Gen Normal, carga.
+ *  3. Columnas AB-AE: V, Hz, temperatura y RPM del generador en TODA fila, también ALARMA
+ *     (H-K siguen vacías en ALARMA). 32767 = sensor no instalado -> celda vacía.
+ *  4. Los títulos de N-AE se ponen solos en la fila 1.
+ *
+ * ACTUALIZAR: pegue este archivo en Código.gs, guarde y vaya a Implementar > Administrar
+ * implementaciones > Editar (lápiz) > Nueva versión (conserva la misma URL del Mega).
+ * Los pasos de "DESPLIEGUE" de abajo fueron de la primera instalación de la V6.0 y ya están hechos.
+ *
+ * CAMBIOS V6.1 CONTRA V6.0 (traídos de la V5.2 del editor):
  *  1. Nombre de pozo normalizado: en pozos dobles, si el Mega ya manda el nombre con D o H
  *     (programas V28.0), se le quita antes de agregar el sufijo. Ya no salen "1006DD" / "1006DH".
  *  2. Filtro de paros falsos: un paro o falla solo se registra como ALARMA y manda correo
@@ -14,7 +27,7 @@
  *  4. El correo de falla de generador incluye la descripción del código.
  *  5. Fecha del correo en hora local (GMT-6).
  *
- * DESPLIEGUE (una sola vez):
+ * DESPLIEGUE (una sola vez, ya hecho):
  *  1. Pegue este archivo en el editor de Apps Script y guarde.
  *  2. Ejecute manualmente `migrarPasswords` para convertir las contraseñas en texto plano a hash.
  *  3. Implementar > Administrar implementaciones > Editar > Nueva versión (conserva la misma URL).
@@ -147,6 +160,101 @@ function corregirHistorialSufijos(base, aplicar) {
     props.deleteProperty(claveEnCurso);
     console.log("APLICADO: " + (cambiosD + cambiosH) + " filas corregidas en " +
       Math.round((Date.now() - t0) / 1000) + " s.");
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* EBANO 3000EXP: entre fines de sept. 2026 y el 2026-12-08 el Mega (V28.0 / V28.3, copiados
+   del Corcovado) calculó Par = I x 24.2 y RPM = F x 1.5. Las de este pozo son siempre
+   Par = I x 8.6 y RPM = F x 5.8. Esta función recalcula PAR (D) y RPM (E) de esas filas.
+   Cada fila se clasifica por su propio dato: PAR / I ~ 24.2 -> fórmula equivocada;
+   ~ 8.6 -> correcta. Las filas que no se pueden medir (I < 0.5 A) toman la clase de la fila
+   anterior del pozo. Primero en modo prueba; para aplicar, APLICAR = true una vez.
+   Correrla DESPUÉS de que el Mega ya mande la fórmula nueva (V28.4 del 2026-12-08). */
+function corregirFormulasEbano3000() {
+  var APLICAR = false;
+  corregirFormulaPozo("EBANO 3000EXP", 24.2, 8.6, 1.5, 5.8, APLICAR);
+}
+
+function corregirFormulaPozo(pozo, parMal, parBien, rpmMal, rpmBien, aplicar) {
+  var t0 = Date.now();
+  var props = PropertiesService.getScriptProperties();
+  var claveHecho = "formula_corregida_" + pozo;
+  var claveEnCurso = "formula_corrigiendo_" + pozo;
+  if (props.getProperty(claveHecho)) {
+    console.log("Las fórmulas de " + pozo + " ya se corrigieron el " + props.getProperty(claveHecho) + ". No se vuelve a aplicar.");
+    return;
+  }
+  if (props.getProperty(claveEnCurso)) {
+    console.log("ALTO: una corrección empezó el " + props.getProperty(claveEnCurso) +
+      " y no confirmó que terminó. No se vuelve a aplicar: revise a mano el PAR / corriente de " + pozo + ".");
+    return;
+  }
+
+  var ss = getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("DATOS") || ss.getSheets()[0];
+  var ultima = sheet.getLastRow();
+  if (ultima < 2) return;
+  var datos = sheet.getRange(2, 1, ultima - 1, 6).getValues(); // A fecha, B pozo, C tipo, D PAR, E RPM, F I
+  console.log("Leídas " + datos.length + " filas en " + Math.round((Date.now() - t0) / 1000) + " s");
+
+  var cerca = function (x, objetivo) { return Math.abs(x - objetivo) <= objetivo * 0.04; };
+  var r1 = function (x) { return Math.round(x * 10) / 10; };
+  var clase = null; // "mal" | "bien" | null (aún no se sabe)
+  var cambios = 0, bien = 0, raras = 0, sinClase = 0;
+  var primerIdx = -1, ultimoIdx = -1, primeraF = null, ultimaF = null;
+  var ejemplos = [];
+
+  for (var i = 0; i < datos.length; i++) {
+    if (String(datos[i][1]).trim() !== pozo) continue;
+    var par = datos[i][3], rpm = datos[i][4], I = datos[i][5];
+    if (typeof par !== "number" || typeof I !== "number") continue; // filas de ALARMA vacías
+    if (I >= 0.5) {
+      var k = par / I;
+      if (cerca(k, parMal)) clase = "mal";
+      else if (cerca(k, parBien)) clase = "bien";
+      else { raras++; continue; } // no se toca lo que no cuadra con ninguna fórmula
+    }
+    if (clase === null) { sinClase++; continue; }
+    if (clase === "bien") { bien++; continue; }
+    var nuevoPar = r1(I * parBien);
+    var nuevoRpm = typeof rpm === "number" ? r1(rpm * rpmBien / rpmMal) : rpm;
+    if (ejemplos.length < 3 && I >= 0.5) ejemplos.push(datos[i][0] + ": I " + I + " PAR " + par + "->" + nuevoPar + ", RPM " + rpm + "->" + nuevoRpm);
+    datos[i][3] = nuevoPar;
+    datos[i][4] = nuevoRpm;
+    cambios++;
+    if (primerIdx < 0) { primerIdx = i; primeraF = datos[i][0]; }
+    ultimoIdx = i; ultimaF = datos[i][0];
+  }
+
+  console.log(pozo + ": " + cambios + " filas con la fórmula equivocada (PAR = I x " + parMal + ")");
+  console.log("Filas ya correctas (I x " + parBien + "): " + bien + " | no cuadran con ninguna: " + raras + " | sin clasificar al inicio: " + sinClase);
+  console.log("Rango a corregir: " + (primeraF || "-") + " a " + (ultimaF || "-"));
+  ejemplos.forEach(function (e) { console.log("Ejemplo " + e); });
+  console.log("Revisión terminada en " + Math.round((Date.now() - t0) / 1000) + " s");
+
+  if (!aplicar) {
+    console.log("MODO PRUEBA: no se escribió nada. Para aplicar, ponga APLICAR = true.");
+    return;
+  }
+  if (primerIdx < 0) {
+    console.log("No hay filas que corregir.");
+    return;
+  }
+
+  // Columnas D:E entre la primera y la última fila cambiada (las demás se reescriben igual).
+  var bloque = [];
+  for (var j = primerIdx; j <= ultimoIdx; j++) bloque.push([datos[j][3], datos[j][4]]);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    props.setProperty(claveEnCurso, Utilities.formatDate(new Date(), ZONA, "yyyy-MM-dd HH:mm:ss"));
+    sheet.getRange(primerIdx + 2, 4, bloque.length, 2).setValues(bloque);
+    SpreadsheetApp.flush();
+    props.setProperty(claveHecho, Utilities.formatDate(new Date(), ZONA, "yyyy-MM-dd HH:mm:ss"));
+    props.deleteProperty(claveEnCurso);
+    console.log("APLICADO: " + cambios + " filas corregidas en " + Math.round((Date.now() - t0) / 1000) + " s.");
   } finally {
     lock.releaseLock();
   }
