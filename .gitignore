@@ -5,3 +5,7 @@
 # Documentos internos (no publicar)
 *.pdf
 *.xlsx
+
+# Pruebas locales (contienen URLs de los servicios)
+scratch/
+.playwright-mcp/
