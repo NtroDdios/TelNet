@@ -2170,7 +2170,14 @@ function tarjetaGenerador(g) {
   const conDato = (v, siVerdad) => (v == null ? "p" : v ? siVerdad : "");
   const modo = (m) => (lat.gModo == null ? "p" : lat.gModo === m ? "a" : "");
   const trabajando = !g.stale && (rpm || 0) > 300;
+  // Gen Normal: el coil 5 del HGM6110NC llega en 0 aunque la pantalla dice "Gen Normal"
+  // (Ébano 3000, 2026-12-08), así que también se da por normal con voltaje y frecuencia en rango.
+  const genNormal =
+    !g.stale && !g.falla && (lat.gNormal || ((vll || 0) >= 380 && (hz || 0) >= 45 && (hz || 0) <= 65));
   const cargaLinea = lat.gCarga ? " v" : "";
+  // Como en el equipo: el tramo del lado del generador enciende con Gen Normal; el del
+  // lado de la carga, sólo con el interruptor cerrado (generador con carga).
+  const genLinea = genNormal ? " v" : "";
 
   let chip;
   if (g.stale) chip = `<span class="gen-chip off">${_t("Sin comunicación")}</span>`;
@@ -2208,8 +2215,8 @@ function tarjetaGenerador(g) {
         <div class="fp-carga">
           <div class="fp-box">${_t("Carga")}<i>${ICONOS_GEN.carga}</i></div>
           <span class="fp-linea${cargaLinea}"></span>
-          <div class="fp-modo">Gen Normal${luz(conDato(lat.gNormal, "v"))}</div>
-          <span class="fp-linea${cargaLinea}"></span>
+          <div class="fp-modo">Gen Normal${luz(genNormal ? "v" : lat.gNormal == null && vll == null ? "p" : "")}</div>
+          <span class="fp-linea${genLinea}"></span>
           <div class="fp-box">Genset<i>${ICONOS_GEN.gen}</i></div>
         </div>
         <div class="fp-modos" aria-hidden="true">
@@ -2457,9 +2464,9 @@ const POZO_GRUPOS = [
   {
     titulo: "Generador",
     vars: [
-      { key: "freq", nombre: "Frecuencia", unidad: "Hz", d: 1, escala: [55, 65] },
+      { key: "freq", nombre: "Frecuencia", unidad: "Hz", d: 1, escala: [45, 65] },
       { key: "vll", nombre: "Voltaje L-L", unidad: "V", d: 0, escala: [400, 480] },
-      { key: "gRPM", nombre: "Velocidad", unidad: "RPM", d: 0, escala: [1700, 1900] },
+      { key: "gRPM", nombre: "Velocidad", unidad: "RPM", d: 0, escala: [1400, 1900] },
       { key: "temp", nombre: "Temperatura", unidad: "°C", d: 0, escala: [0, 110] },
     ],
   },
