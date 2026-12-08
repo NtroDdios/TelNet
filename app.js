@@ -273,6 +273,7 @@ const TRANSLATIONS = {
     "medido el": "measured on",
     "LECTURA MANUAL": "MANUAL READING",
     "Sin sensor": "No sensor",
+    "manual": "manual",
     "Fuera de operación": "Out of service",
     "RESUMEN DE INVENTARIO POR TANQUE": "TANK INVENTORY SUMMARY",
     "RESUMEN GENERAL": "GENERAL SUMMARY",
@@ -474,6 +475,7 @@ const TRANSLATIONS = {
     "medido el": "测量于",
     "LECTURA MANUAL": "人工读数",
     "Sin sensor": "无传感器",
+    "manual": "人工",
     "Fuera de operación": "停用",
     "RESUMEN DE INVENTARIO POR TANQUE": "各储罐库存汇总",
     "RESUMEN GENERAL": "总体汇总",
@@ -1841,13 +1843,20 @@ function renderERBTendencia(history) {
   }
   const xs = [];
   const ys = ERB_NIV_KEYS.map(() => []);
+  // Tanques sin sensor: sin lectura válida se grafica el nivel manual (línea punteada)
+  const manual = ["TV601", "TV602", "TV741"].map((id) => nivelManual(id));
+  const usaManual = ERB_NIV_KEYS.map(() => false);
   history.forEach((r) => {
     const t = DB.parseDate(r.ts);
     if (!t) return;
     xs.push(t.getTime() / 1000);
     ERB_NIV_KEYS.forEach((k, i) => {
       const v = r[k];
-      ys[i].push(v > 0 && v <= ERB_NIVEL_MAX_M ? Math.round(v * ERB_BBL_POR_M[i]) : null);
+      if (v > 0 && v <= ERB_NIVEL_MAX_M) ys[i].push(Math.round(v * ERB_BBL_POR_M[i]));
+      else if (manual[i]) {
+        ys[i].push(Math.round(manual[i].nivel * ERB_BBL_POR_M[i]));
+        usaManual[i] = true;
+      } else ys[i].push(null);
     });
   });
   if (!xs.length) {
@@ -1892,9 +1901,10 @@ function renderERBTendencia(history) {
           },
         },
         ...["TV-601", "TV-602", "TV-741"].map((n, i) => ({
-          label: n,
+          label: usaManual[i] ? `${n} (${_t("manual")})` : n,
           stroke: ERB_PLUMAS[i],
           width: 2,
+          ...(usaManual[i] ? { dash: [6, 5] } : {}),
           value: (u, v, si, idx) => {
             const y = idx == null ? ys[i][ys[i].length - 1] : v;
             return y == null ? "—" : fmtBbl(y);
