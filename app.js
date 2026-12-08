@@ -269,6 +269,11 @@ const TRANSLATIONS = {
     "(maxima)": "(max)",
     "(% de capacidad)": "(% of capacity)",
     "(barriles existentes)": "(existing barrels)",
+    "Medición manual": "Manual reading",
+    "medido el": "measured on",
+    "LECTURA MANUAL": "MANUAL READING",
+    "Sin sensor": "No sensor",
+    "Fuera de operación": "Out of service",
     "RESUMEN DE INVENTARIO POR TANQUE": "TANK INVENTORY SUMMARY",
     "RESUMEN GENERAL": "GENERAL SUMMARY",
     "MENSAJES CLAVE": "KEY MESSAGES",
@@ -465,6 +470,11 @@ const TRANSLATIONS = {
     "(maxima)": "（最大）",
     "(% de capacidad)": "（容量百分比）",
     "(barriles existentes)": "（现存桶数）",
+    "Medición manual": "人工测量",
+    "medido el": "测量于",
+    "LECTURA MANUAL": "人工读数",
+    "Sin sensor": "无传感器",
+    "Fuera de operación": "停用",
     "RESUMEN DE INVENTARIO POR TANQUE": "各储罐库存汇总",
     "RESUMEN GENERAL": "总体汇总",
     "MENSAJES CLAVE": "关键信息",
@@ -938,6 +948,19 @@ function fmtStatusPozo(s) {
 /* ERB E41: barriles por metro de nivel de TV-601, TV-602 y TV-741 */
 const ERB_BBL_POR_M = [1092.953, 1066.058202, 840.1914];
 const ERB_NIV_KEYS = ["niv601", "niv602", "niv741"];
+
+/* Tanques fuera de operación sin sensor: nivel medido a mano (m). Se toma de la pestaña
+   NIVEL_MANUAL de la hoja de E41 (ahí se cambia); estos valores solo se usan si la app
+   no pudo leerla. Cuenta en el inventario mientras el equipo no mande una lectura válida. */
+const ERB_NIVEL_MANUAL = {
+  TV741: { nivel: 0.87, fecha: "08/12/2026", nota: "Fuera de operación" },
+};
+function nivelManual(id) {
+  const base = ERB_NIVEL_MANUAL[id];
+  if (!base) return null;
+  const hoja = (DB.getNivelesManuales() || {})[id];
+  return hoja ? { ...base, ...hoja, nota: hoja.nota || base.nota } : base;
+}
 
 /* ──────────────────────────────────────────────
    CHART REGISTRY
@@ -1606,10 +1629,20 @@ function erbTasa(rows, i) {
 
 function erbTanque(t, i, d, ultimas) {
   const f = ERB_BBL_POR_M[i];
-  const falla = !(t.nivel > 0 && t.nivel <= ERB_NIVEL_MAX_M);
   const umbH = d.umbH;
   const umbL = d.umbL;
   const cap = t.altMax * f;
+  const sinSensor = !(t.nivel > 0 && t.nivel <= ERB_NIVEL_MAX_M);
+  const man = nivelManual(t.id);
+  if (sinSensor && man) {
+    // Nivel medido a mano: entra al inventario, sin tasa ni alarmas
+    return {
+      ...t, i, color: ERB_PLUMAS[i], cap, umbH, umbL,
+      nivel: man.nivel, bbl: man.nivel * f, pct: (man.nivel / t.altMax) * 100,
+      tasa: null, eta: null, estado: "manual", falla: false, manual: man,
+    };
+  }
+  const falla = sinSensor;
   const bbl = falla ? null : t.nivel * f;
   const pct = falla ? null : (t.nivel / t.altMax) * 100;
   const tasa = falla ? null : erbTasa(ultimas, i);
@@ -1709,7 +1742,11 @@ function erbMimico(tanks, d, fresco) {
       <g class="mimic-tank est-${t.estado}">
         <path class="mimic-roof" d="M${x} ${y} L${cx[k]} ${y - 12} L${x + w} ${y} Z"/>
         <rect class="mimic-body" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
-    if (t.falla) {
+    if (t.manual) {
+      s += `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" fill="url(#mimic-hatch)"/>
+        <text class="mimic-val-falla" x="${cx[k]}" y="${y + h / 2 - 4}" text-anchor="middle">${_t("LECTURA MANUAL")}</text>
+        <text class="mimic-val-falla" x="${cx[k]}" y="${y + h / 2 + 16}" text-anchor="middle">${t.nivel.toFixed(2)} m · ${fmtBbl(t.bbl)} bbl</text>`;
+    } else if (t.falla) {
       s += `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" fill="url(#mimic-hatch)"/>
         <text class="mimic-val mimic-val-falla" x="${cx[k]}" y="${y + h / 2 + 6}" text-anchor="middle">${_t("SIN LECTURA")}</text>`;
     } else {
@@ -1753,9 +1790,14 @@ function erbPlaca(t) {
     alta: _t("Nivel alto"),
     baja: _t("Nivel bajo"),
     falla: _t("Sin lectura"),
+    manual: _t("Medición manual"),
   }[t.estado];
   let tasa;
-  if (t.falla) tasa = `<span class="face-rate">${_t("El sensor reporta")} ${t.nivel} m</span>`;
+  if (t.manual)
+    tasa = `<span class="face-rate">${_t("Sin sensor")} · ${esc(_t(t.manual.nota))}${
+      t.manual.fecha ? ` · ${_t("medido el")} ${esc(t.manual.fecha)}` : ""
+    }</span>`;
+  else if (t.falla) tasa = `<span class="face-rate">${_t("El sensor reporta")} ${t.nivel} m</span>`;
   else if (t.tasa == null) tasa = `<span class="face-rate">${_t("Tasa sin lecturas suficientes")}</span>`;
   else if (Math.abs(t.tasa) < 20)
     tasa = `<span class="face-rate">${_t("Estable")} <b>${fmtSigno(t.tasa)} bbl/h</b></span>`;

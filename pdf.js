@@ -191,6 +191,13 @@ function generateERBPDF() {
   if (!d){ alert("Sin datos de estación."); return; }
   
   var F = [1092.953, 1066.058202, 840.1914];
+
+  // Sin lectura válida: usar el nivel medido a mano si el tanque lo tiene (pestaña NIVEL_MANUAL; ver nivelManual en app.js)
+  function _nivelConManual(t) {
+    if (t.nivel > 0 && t.nivel <= 15) return t.nivel;
+    var man = typeof nivelManual === "function" && nivelManual(t.id);
+    return man ? man.nivel : 0;
+  }
   var colors = ['#00a651', '#0069d9', '#8f949c'];
   
   var report = {
@@ -200,7 +207,7 @@ function generateERBPDF() {
       return {
         id: t.nombre,
         max: Math.round((t.altMax || 0) * F[i]),
-        current: Math.round((t.nivel || 0) * F[i]),
+        current: Math.round(_nivelConManual(t) * F[i]),
         color: colors[i] || '#8f949c'
       };
     })

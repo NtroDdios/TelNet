@@ -2696,6 +2696,8 @@ body.light .scada {
 .face.est-baja { border-color: var(--st-baja); }
 .face.est-baja .face-chip { border-color: var(--st-baja); color: var(--st-baja); }
 .face.est-falla { border-style: dashed; }
+.face.est-manual { border-style: dashed; }
+.est-manual .mimic-body, .est-manual .mimic-roof { stroke-dasharray: 6 5; }
 .face-main { font-family: var(--num); font-size: 2.4rem; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .face-main small { font-family: Inter, sans-serif; font-size: .75rem; font-weight: 400; color: var(--txt2); margin-left: .3rem; }
 .face-sub { font-size: .8rem; color: var(--txt2); font-variant-numeric: tabular-nums; }
@@ -2843,6 +2845,7 @@ body.light .scada {
 .hb-tq small { font-size: .68rem; color: var(--txt3); }
 .hb-tq.est-alta .hb-tq-body { border-color: var(--st-alta); }
 .hb-tq.est-baja .hb-tq-body { border-color: var(--st-baja); }
+.hb-tq.est-manual .hb-tq-body { border-style: dashed; }
 .hb-tq.est-falla .hb-tq-body { border-style: dashed; background: repeating-linear-gradient(45deg, var(--m-body) 0 5px, var(--m-hatch) 5px 7px); }
 .hb-erb-nums { display: flex; gap: 1.5rem; }
 .hb-erb-nums > span { display: flex; flex-direction: column; }

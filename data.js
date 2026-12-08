@@ -14,6 +14,9 @@ const DB = (function () {
   /* Pestañas que llena google_apps_script_e41_resumen.js en la hoja de E41 */
   var RESUMEN_HORA_CSV = E41_PUB + "&gid=541439107";
   var CIERRE_CSV = E41_PUB + "&gid=375527899";
+  /* Pestaña NIVEL_MANUAL (nivel medido a mano de tanques sin sensor). Poner aquí su gid
+     cuando exista; vacío = la app usa los valores de respaldo de ERB_NIVEL_MANUAL (app.js). */
+  var NIVEL_MANUAL_GID = "1265559447";
   var RESUMEN_TTL = 10 * 60 * 1000; // el resumen se recalcula cada hora
   /* Pestañas que llena google_apps_script_pozos_resumen.js en la hoja de pozos */
   var POZOS_PUB =
@@ -38,6 +41,7 @@ const DB = (function () {
     pozos: { rows: [], ts: 0 },
     coordenadas: { rows: [], ts: 0 },
     resumen: { hora: [], cierre: [], ts: 0 },
+    nivelManual: {},
     pozosResumen: { dias: [], eventos: [], hoy: [], ts: 0 },
   };
 
@@ -552,6 +556,20 @@ const DB = (function () {
     var now = Date.now();
     if (cache.resumen.ts && now - cache.resumen.ts < RESUMEN_TTL)
       return cache.resumen;
+    var pManual = !NIVEL_MANUAL_GID ? null :
+      fetchTabla(E41_PUB + "&gid=" + NIVEL_MANUAL_GID)
+        .then(function (filas) {
+          var m = {};
+          filas.forEach(function (o) {
+            var id = String(o["Tanque"] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            var v = parseFloat(String(o["Nivel (m)"] || "").replace(",", "."));
+            if (id && isFinite(v)) m[id] = { nivel: v, fecha: o["Fecha de medición"] || "", nota: o["Nota"] || "" };
+          });
+          cache.nivelManual = m;
+        })
+        .catch(function (e) {
+          console.warn("[DB] Nivel manual fetch failed:", e.message);
+        });
     try {
       var tablas = await Promise.all([
         fetchTabla(RESUMEN_HORA_CSV),
@@ -562,6 +580,7 @@ const DB = (function () {
         cierre: parseCierre(tablas[1]),
         ts: now,
       };
+      await pManual;
     } catch (e) {
       console.warn("[DB] Resumen fetch failed:", e.message);
     }
@@ -928,6 +947,9 @@ const DB = (function () {
     getERBHistory,
     getERBHistoryRange,
     loadResumen,
+    getNivelesManuales: function () {
+      return cache.nivelManual;
+    },
     loadPozosResumen,
     loadPozosCompleto,
     getPozoDias,

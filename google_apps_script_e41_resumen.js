@@ -14,6 +14,12 @@
  *     si el registro dice "continúa pendiente", ejecútela otra vez hasta que diga "al día".
  *  3. Ejecute `instalarActivador` para que corra sola cada hora.
  *
+ * NIVEL MANUAL: un tanque fuera de operación y sin sensor (hoy TV-741) toma su nivel de la
+ * pestaña NIVEL_MANUAL (columna B, en metros) mientras el equipo mande 0 o una lectura inválida.
+ * Entra a la existencia y al total, pero no a subidas/bajadas ni a recibido/enviado, así que
+ * corregir la medida no aparece como bombeo. En el cierre ese tanque sale con estado "MANUAL".
+ * La pestaña se crea sola la primera vez (o ejecute crearPestanaNivelManual).
+ *
  * Los días se nombran por la fecha de cierre: "2026-10-10" = del 9/10 05:00 al 10/10 05:00.
  * "sube" y "baja" suman los movimientos de nivel mayores a la banda de ruido; en el total de
  * la estación los trasiegos entre tanques se cancelan, así que recibido/enviado son de la ERB.
@@ -24,6 +30,9 @@ var E41 = {
   bblPorM: [1092.953, 1066.058202, 840.1914], // mismos factores que la app y Looker
   hojaResumen: "RESUMEN_HORA",
   hojaCierre: "CIERRE_0500",
+  hojaManual: "NIVEL_MANUAL",
+  // Valor inicial de la pestaña NIVEL_MANUAL al crearla
+  manualInicial: [["TV-741", 0.87, "08/12/2026", "Fuera de operación"]],
   horaCierre: 5,
   // Movimiento mínimo para contar como subida/bajada (filtra el ruido del radar ±1 mm)
   bandaM: 0.005,
@@ -104,6 +113,31 @@ function e41Lectura(v) {
   return x;
 }
 
+/* Pestaña NIVEL_MANUAL: una fila por tanque (Tanque | Nivel (m) | Fecha de medición | Nota). */
+function crearPestanaNivelManual() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(E41.hojaManual);
+  if (sh) return sh;
+  sh = e41Hoja(ss, E41.hojaManual, ["Tanque", "Nivel (m)", "Fecha de medición", "Nota"]);
+  sh.getRange(2, 1, E41.manualInicial.length, 4).setValues(E41.manualInicial);
+  sh.getRange(2, 3, E41.manualInicial.length, 1).setNumberFormat("@"); // fecha como texto dd/mm/aaaa
+  console.log("Pestaña " + E41.hojaManual + " creada. Su gid está en la URL (#gid=...).");
+  return sh;
+}
+
+/* Nivel manual por índice de tanque (m), o null si no tiene. */
+function e41NivelesManuales(ss) {
+  var sh = ss.getSheetByName(E41.hojaManual) || crearPestanaNivelManual();
+  var out = [];
+  if (sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var t = E41.tanques.indexOf(String(r[0]).trim().toUpperCase().replace(/^TV-?/, "TV-"));
+    var v = parseFloat(String(r[1]).replace(",", "."));
+    if (t >= 0 && isFinite(v) && v >= 0 && v <= E41.nivelMaxM) out[t] = v;
+  });
+  return out;
+}
+
 /* Acumula subidas/bajadas con histéresis: solo cuenta cuando el nivel se aleja `banda` de la referencia. */
 function e41Histeresis(ref, valor, banda, acc) {
   if (ref == null) return valor;
@@ -136,6 +170,7 @@ function e41Procesar() {
   var shHora = e41Hoja(ss, E41.hojaResumen, e41EncabezadosHora());
   var shCierre = e41Hoja(ss, E41.hojaCierre, e41EncabezadosCierre());
   var nT = E41.tanques.length;
+  var manual = e41NivelesManuales(ss);
 
   // Estado persistente entre ejecuciones
   var st = e41LeerJSON("E41_ESTADO") || {
@@ -187,7 +222,7 @@ function e41Procesar() {
         break;
       }
       if (gr.clave <= st.hora) continue; // filas fuera de orden: hora ya procesada
-      e41ProcesarHora(gr, st, tz, filasHora, filasCierre);
+      e41ProcesarHora(gr, st, tz, filasHora, filasCierre, manual);
     }
 
     if (avanzar === 0 && !llegoAlFinal) {
@@ -219,7 +254,8 @@ function e41Procesar() {
   );
 }
 
-function e41ProcesarHora(gr, st, tz, filasHora, filasCierre) {
+function e41ProcesarHora(gr, st, tz, filasHora, filasCierre, manual) {
+  manual = manual || [];
   var nT = E41.tanques.length;
   var diaOp = Utilities.formatDate(
     new Date(gr.fecha.getTime() + (24 - E41.horaCierre) * 3600 * 1000),
@@ -235,7 +271,7 @@ function e41ProcesarHora(gr, st, tz, filasHora, filasCierre) {
   if (!st.dia) {
     st.dia = { fecha: diaOp, horas: 0, t: [], s: { sube: 0, baja: 0 }, fin: [] };
     for (var j = 0; j < nT; j++)
-      st.dia.t.push({ sube: 0, baja: 0, min: null, max: null, malas: 0, n: 0 });
+      st.dia.t.push({ sube: 0, baja: 0, min: null, max: null, malas: 0, n: 0, manual: 0 });
   }
 
   var acc = [];
@@ -249,7 +285,11 @@ function e41ProcesarHora(gr, st, tz, filasHora, filasCierre) {
       var v = e41Lectura(r[1 + t]);
       var dt = st.dia.t[t];
       dt.n++;
-      if (v == null) {
+      if (v == null && manual[t] != null) {
+        // Sin sensor: existencia con el nivel medido a mano, fuera de subidas/bajadas
+        dt.manual = (dt.manual || 0) + 1;
+        finHora[t] = manual[t];
+      } else if (v == null) {
         dt.malas++;
       } else {
         st.ref.t[t] = e41Histeresis(st.ref.t[t], v, E41.bandaM, acc[t]);
@@ -318,7 +358,8 @@ function e41FilaCierre(st) {
   for (var t = 0; t < nT; t++) {
     var x = d.t[t];
     var estado = "OK";
-    if (x.min == null) estado = "SIN LECTURA";
+    if (x.manual) estado = "MANUAL";
+    else if (x.min == null) estado = "SIN LECTURA";
     else if (x.max - x.min < 0.002) estado = "SIN CAMBIO";
     else if (x.malas > x.n * 0.05) estado = "INTERMITENTE";
     var fin = d.fin[t];
