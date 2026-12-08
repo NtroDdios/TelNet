@@ -2117,6 +2117,7 @@ function sitiosGenerador(pozos) {
     const cod = /FALLA GENERADOR COD:(\d+)/.exec(texto);
     return {
       nombre,
+      pozo: p.nombre,
       alimenta: miembros.map((x) => x.nombre.replace(/^\S+\s+/, "")).join(" · "),
       f,
       lat,
@@ -2227,6 +2228,7 @@ function tarjetaGenerador(g) {
         </div>
       </div>
     </div>
+    ${graficaGenerador(g)}
     <div class="gen-pie">
       <span>${_t("Último dato")}: <b>${esc(haceCuanto(g.f))}</b>${nota ? ` · ${esc(nota)}` : ""}</span>
       <span>${_t("Horas de operación")}: ${lat.gHoras == null ? `<b class="fp-pend">${_t("pendiente")}</b>` : `<b>${lat.gHoras.toLocaleString("es-MX")} h</b>`}</span>
@@ -2234,15 +2236,143 @@ function tarjetaGenerador(g) {
   </article>`;
 }
 
+/* ── Gráfica de 24 h del generador ──
+   Sale de las filas del pozo que representa al sitio (en D/H los dos reportan el mismo
+   generador). V, Hz, temperatura y RPM: columnas AB-AE y, en filas anteriores a ellas,
+   H-K. kW: columna Q (sólo Mega V28.4). Un sitio sin comunicación se grafica en las 24 h
+   previas a su último dato. */
+const GEN_VARS = [
+  { key: "kw", nombre: "Potencia", unidad: "kW", d: 1, de: (r) => r.gKW },
+  { key: "vll", nombre: "Voltaje L-L", unidad: "V", d: 0, de: (r) => (r.gVLL != null ? r.gVLL : r.vll) },
+  { key: "hz", nombre: "Frecuencia", unidad: "Hz", d: 1, de: (r) => (r.gHz != null ? r.gHz : r.freq) },
+  { key: "rpm", nombre: "Velocidad", unidad: "RPM", d: 0, de: (r) => (r.gRPM2 != null ? r.gRPM2 : r.gRPM) },
+  // 0 °C = el controlador no tiene sensor de temperatura
+  { key: "temp", nombre: "Temperatura", unidad: "°C", d: 0, de: (r) => (r.gTemp != null ? r.gTemp : r.temp) || null },
+];
+const GEN_HUECO_S = 30 * 60; // sin filas por más de 30 min: la línea se corta
+const _genVar = {}; // variable elegida por sitio; se conserva entre refrescos
+let _genPlots = [];
+let _genPlotsRO = null;
+
+function serieGenerador(g) {
+  const fin = g.stale && g.f ? g.f : new Date();
+  const filas = DB.getPozoHistoryRange(g.pozo, new Date(fin - 24 * 3600e3), fin);
+  const xs = [];
+  const ys = Object.fromEntries(GEN_VARS.map((v) => [v.key, []]));
+  let prev = null;
+  filas.forEach((r) => {
+    const t = DB.parseDate(r.ts);
+    if (!t) return;
+    const s = t.getTime() / 1000;
+    if (prev != null && s - prev > GEN_HUECO_S) {
+      xs.push(prev + 1);
+      GEN_VARS.forEach((v) => ys[v.key].push(null));
+    }
+    xs.push(s);
+    GEN_VARS.forEach((v) => {
+      const y = v.de(r);
+      ys[v.key].push(y == null ? null : y);
+    });
+    prev = s;
+  });
+  const vars = GEN_VARS.filter((v) => ys[v.key].some((y) => y != null));
+  return { xs, ys, vars, desde: fin - 24 * 3600e3, hasta: fin.getTime ? fin.getTime() : +fin };
+}
+
+function graficaGenerador(g) {
+  const s = g.serie;
+  if (!s.vars.length)
+    return `<div class="gen-graf"><div class="gen-graf-head"><span>${_t("Últimas 24 h")}</span></div><p class="gen-graf-vacia">${_t("Sin lecturas del generador en 24 h")}</p></div>`;
+  // Por omisión kW si el equipo lo manda con carga; si no (CT dañados, Mega anterior), Hz
+  const conKW = s.ys.kw.some((y) => y > 0);
+  let sel = _genVar[g.nombre];
+  if (!s.vars.some((v) => v.key === sel)) sel = conKW ? "kw" : s.vars.some((v) => v.key === "hz") ? "hz" : s.vars[0].key;
+  _genVar[g.nombre] = sel;
+  return `<div class="gen-graf" data-sitio="${esc(g.nombre)}">
+    <div class="gen-graf-head">
+      <span>${_t(g.stale ? "24 h hasta el último dato" : "Últimas 24 h")}</span>
+      <div class="gen-graf-chips" role="tablist">${s.vars
+        .map(
+          (v) => `<button type="button" role="tab" data-v="${v.key}" aria-selected="${v.key === sel}" title="${esc(_t(v.nombre))}">${v.unidad}</button>`,
+        )
+        .join("")}</div>
+      <b class="gen-graf-val"></b>
+    </div>
+    <div class="gen-graf-plot"></div>
+  </div>`;
+}
+
+function montarGraficaGenerador(g, card) {
+  const caja = card.querySelector(".gen-graf-plot");
+  if (!caja || typeof uPlot === "undefined") return;
+  const { xs, ys } = g.serie;
+  const v = GEN_VARS.find((x) => x.key === _genVar[g.nombre]);
+  const datos = ys[v.key];
+  const valEl = card.querySelector(".gen-graf-val");
+  const dosDig = (n) => String(n).padStart(2, "0");
+  const hora = (s) => {
+    const f = new Date(s * 1000);
+    return `${dosDig(f.getHours())}:${dosDig(f.getMinutes())}`;
+  };
+  let ultimo = null;
+  for (let i = datos.length - 1; i >= 0; i--)
+    if (datos[i] != null) {
+      ultimo = i;
+      break;
+    }
+  const mostrar = (i) => {
+    const y = i == null ? null : datos[i];
+    valEl.innerHTML = y == null ? "—" : `${y.toFixed(v.d)} <small>${v.unidad} · ${hora(xs[i])}</small>`;
+  };
+  mostrar(ultimo);
+
+  const css = getComputedStyle(document.body);
+  const tinta = css.getPropertyValue("--txt2").trim();
+  const reja = css.getPropertyValue("--border2").trim();
+  const fuente = '11px "Barlow Semi Condensed", Inter, sans-serif';
+  const eje = { stroke: tinta, font: fuente, grid: { stroke: reja, width: 1 }, ticks: { show: false } };
+  const plot = new uPlot(
+    {
+      width: caja.clientWidth || 340,
+      height: 120,
+      legend: { show: false },
+      cursor: { y: false, points: { size: 6 } },
+      scales: {
+        x: { time: true, range: () => [g.serie.desde / 1000, g.serie.hasta / 1000] },
+        y: {
+          range: (u, min, max) => {
+            if (min == null) return [0, 1];
+            if (v.key === "kw") return [0, Math.max(5, max * 1.2)];
+            const medio = (min + max) / 2;
+            const media = Math.max(((max - min) / 2) * 1.15, Math.abs(medio) * 0.05, 0.5);
+            return [Math.max(0, medio - media), medio + media];
+          },
+        },
+      },
+      axes: [{ ...eje, values: (u, vals) => vals.map(hora) }, { ...eje, size: 42 }],
+      series: [{}, { stroke: ERB_PLUMAS[0], width: 1.5, fill: "rgba(57,135,229,.08)", points: { show: false } }],
+      hooks: { setCursor: [(u) => mostrar(u.cursor.idx == null ? ultimo : u.cursor.idx)] },
+    },
+    [xs, datos],
+    caja,
+  );
+  _genPlots.push(plot);
+}
+
 function renderGeneradores() {
   const box = el("gen-panel");
   if (!box) return;
+  if (_genPlotsRO) _genPlotsRO.disconnect();
+  _genPlots.forEach((p) => p.destroy());
+  _genPlots = [];
+  _genPlotsRO = null;
   const sitios = sitiosGenerador(DB.getPozos());
   if (!sitios.length) {
     box.innerHTML = "";
     return;
   }
   const activos = sitios.filter((g) => !g.inactivo);
+  activos.forEach((g) => (g.serie = serieGenerador(g)));
   const inactivos = sitios.filter((g) => g.inactivo).sort((a, b) => (b.f || 0) - (a.f || 0));
   box.innerHTML = `
     <div class="gen-head">
@@ -2262,6 +2392,31 @@ function renderGeneradores() {
             .join("")}</div>`
         : ""
     }`;
+
+  // Gráficas: se montan ya con la tarjeta en el DOM (uPlot necesita el ancho)
+  const tarjetas = box.querySelectorAll(".gen-card");
+  activos.forEach((g, i) => {
+    const card = tarjetas[i];
+    if (!card) return;
+    montarGraficaGenerador(g, card);
+    card.querySelectorAll(".gen-graf-chips button").forEach((b) =>
+      b.addEventListener("click", () => {
+        if (_genVar[g.nombre] === b.dataset.v) return;
+        _genVar[g.nombre] = b.dataset.v;
+        card.querySelectorAll(".gen-graf-chips button").forEach((x) => x.setAttribute("aria-selected", x === b));
+        const viejo = _genPlots.findIndex((p) => card.contains(p.root));
+        if (viejo >= 0) _genPlots.splice(viejo, 1)[0].destroy();
+        montarGraficaGenerador(g, card);
+      }),
+    );
+  });
+  _genPlotsRO = new ResizeObserver(() => {
+    _genPlots.forEach((p) => {
+      const w = p.root.parentElement.clientWidth;
+      if (w && Math.abs(w - p.width) > 1) p.setSize({ width: w, height: 120 });
+    });
+  });
+  _genPlotsRO.observe(box);
 }
 
 function renderPozosList() {

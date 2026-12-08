@@ -2913,6 +2913,15 @@ body.light .scada {
 .gen-pie { display: flex; justify-content: space-between; gap: .8rem; font-size: .72rem; color: var(--txt3); }
 .gen-pie b { color: var(--txt2); font-weight: 600; }
 .fp-pend { color: #9a7b1c; font-weight: 600; }
+.gen-graf { min-width: 0; }
+.gen-graf-head { display: flex; align-items: center; gap: .6rem; font-size: .75rem; color: var(--txt3); margin-bottom: .2rem; }
+.gen-graf-chips { display: flex; gap: 2px; background: var(--bg3, rgba(127, 127, 127, .1)); border-radius: 999px; padding: 2px; }
+.gen-graf-chips button { border: 0; background: transparent; color: var(--txt2); font: 600 .7rem Inter, sans-serif; padding: .2rem .55rem; border-radius: 999px; cursor: pointer; }
+.gen-graf-chips button[aria-selected="true"] { background: var(--bg2); color: var(--txt); box-shadow: 0 0 0 1px var(--border); }
+.gen-graf-val { margin-left: auto; font-family: var(--num); font-size: 1rem; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gen-graf-val small { font-family: Inter, sans-serif; font-size: .68rem; font-weight: 400; color: var(--txt3); }
+.gen-graf-plot { width: 100%; overflow: hidden; }
+.gen-graf-vacia { font-size: .78rem; color: var(--txt3); margin: .3rem 0 0; }
 
 /* Carátula */
 .fp {
