@@ -2145,9 +2145,10 @@ const GEN_KW_NOMINAL = 30;
 const GEN_KW_POR_SITIO = {};
 
 /* Carátula del controlador del generador.
-   Hoy llegan V, Hz, temperatura y RPM. Los demás campos (gA, gKW, gBat, gOil, gHoras,
-   gModo, gNormal, gCarga) todavía no existen en la hoja: mientras no lleguen se
-   muestran como "--" y las luces punteadas (pendiente). */
+   V, Hz, temperatura y RPM llegan de todos los Mega. Corriente, kW, batería, aceite,
+   horas, modo y luces (gA, gKW, gBat, gOil, gHoras, gModo, gNormal, gCarga) salen de las
+   columnas N-AA, que sólo llenan los Mega con V28.4: sin ellas se muestran como "--"
+   y las luces punteadas (pendiente). */
 function tarjetaGenerador(g) {
   const { lat } = g;
   const num = (x, d, u) =>

@@ -180,6 +180,18 @@ const DB = (function () {
     });
   }
 
+  // Modo del controlador SmartGen como lo manda el Mega (0 = desconocido)
+  var MODOS_GEN = { 1: "test", 2: "auto", 3: "manual", 4: "stop" };
+  function aBool(v) {
+    var n = toN(v);
+    return n === null ? null : n !== 0;
+  }
+  function promedioFases(a, b, c) {
+    var xs = [a, b, c].filter(function (x) { return x !== null; });
+    if (!xs.length) return null;
+    return xs.reduce(function (s, x) { return s + x; }, 0) / xs.length;
+  }
+
   function parsePozos(rawRows) {
     return rawRows
       .map(function (line) {
@@ -200,6 +212,23 @@ const DB = (function () {
           gRPM: toN(p[10]),
           ptp: toN(p[11]),
           texto: p[12] ? p[12].trim() : "",
+          // Columnas N-AA: generador completo (arreglo g2 de la V28.4). Vacías en pozos
+          // con programas anteriores y en filas de alarma.
+          gIA: toN(p[13]),
+          gIB: toN(p[14]),
+          gIC: toN(p[15]),
+          gA: promedioFases(toN(p[13]), toN(p[14]), toN(p[15])),
+          gKW: toN(p[16]),
+          gFP: toN(p[17]),
+          gBat: toN(p[18]),
+          gOil: toN(p[19]),
+          gComb: toN(p[20]) !== null && toN(p[20]) <= 100 ? toN(p[20]) : null, // 32767 = sin sensor
+          gHoras: toN(p[21]),
+          gMin: toN(p[22]),
+          gArranques: toN(p[23]),
+          gModo: MODOS_GEN[toN(p[24])] || null,
+          gNormal: aBool(p[25]),
+          gCarga: aBool(p[26]),
         };
       })
       .filter(Boolean);
@@ -314,7 +343,7 @@ const DB = (function () {
   }
 
   /* ── Pozos: solo los últimos 7 días (la pestaña DATOS completa pesa ~26 MB) ──
-     Misma técnica que E41 (&range=A{fila}:M). La cota inferior sale de RESUMEN_POZOS y
+     Misma técnica que E41 (&range=A{fila}:AA). La cota inferior sale de RESUMEN_POZOS y
      POZOS_HOY: la suma de "muestras" nunca pasa del número real de filas, porque el
      resumen se salta filas (pozo DESCONOCIDO, filas fuera de orden). */
   var POZOS_VENTANA_DIAS = 7;
@@ -322,7 +351,7 @@ const DB = (function () {
   var POZOS_COMPLETO = false; // true después de pedir la historia completa a mano
 
   async function fetchPozosDesde(fila) {
-    var url = POZOS_CSV + "&range=A" + fila + ":M&t=" + Date.now();
+    var url = POZOS_CSV + "&range=A" + fila + ":AA&t=" + Date.now();
     var res = await fetch(url, { cache: "no-store" });
     if (!res.ok) throw new Error("HTTP " + res.status);
     var lines = (await res.text()).split(/\r?\n/).filter(function (l) {
@@ -857,6 +886,10 @@ const DB = (function () {
      fields are filled from the most recent row that has them; `valsTs` tells
      which timestamp those readings belong to. */
   var READING_KEYS = ["par", "rpm", "I", "V", "vll", "freq", "temp", "gRPM", "ptp"];
+  // Columnas N-AA del generador: también vienen en filas de ALARMA, así que se toman
+  // de la fila más reciente que las tenga, aparte de las lecturas del pozo.
+  var GEN_KEYS = ["gIA", "gIB", "gIC", "gA", "gKW", "gFP", "gBat", "gOil", "gComb", "gHoras",
+    "gMin", "gArranques", "gModo", "gNormal", "gCarga"];
   function getPozoLatest(nombre) {
     var rows = cache.pozos.rows;
     var latest = null;
@@ -864,8 +897,8 @@ const DB = (function () {
       if (rows[i].pozo !== nombre) continue;
       if (!latest) latest = Object.assign({ valsTs: null }, rows[i]);
       if (rows[i].ptp !== null || rows[i].freq !== null) {
-        READING_KEYS.forEach(function (k) {
-          if (latest[k] === null) latest[k] = rows[i][k];
+        READING_KEYS.concat(GEN_KEYS).forEach(function (k) {
+          if (latest[k] == null) latest[k] = rows[i][k];
         });
         latest.valsTs = rows[i].ts;
         break;
