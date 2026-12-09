@@ -650,7 +650,7 @@ const I18N_EXTRA = {
 
   // Pozos
   "Este pozo no tiene lecturas en los últimos 7 días.": ["This well has no readings in the last 7 days.", "该井最近 7 天无读数。"],
-  "Descargar historia completa (~26 MB)": ["Download full history (~26 MB)", "下载完整历史数据（约 26 MB）"],
+  "Descargar historia completa (3 meses)": ["Download full history (3 months)", "下载完整历史数据（3 个月）"],
   "Descargando historia completa de pozos...": ["Downloading full well history...", "正在下载油井完整历史数据..."],
   "Valores de la última lectura con el pozo operando": ["Values from the last reading with the well running", "油井运行时的最后一次读数"],
   "Señales que no reportan en 7 días": ["Signals not reporting in 7 days", "7 天内未上报的信号"],
@@ -2869,7 +2869,7 @@ function renderPozoDetail(nombre, range, customFrom, customTo) {
     el("pd-state").innerHTML = "";
     el("pd-metrics").innerHTML = `<div class="pz-group pz-sin-datos">
         <p>${_t("Este pozo no tiene lecturas en los últimos 7 días.")}</p>
-        <button type="button" class="btn-back" id="pd-completo">${_t("Descargar historia completa (~26 MB)")}</button>
+        <button type="button" class="btn-back" id="pd-completo">${_t("Descargar historia completa (3 meses)")}</button>
       </div>`;
     el("pd-completo").onclick = async () => {
       showLoading(_t("Descargando historia completa de pozos..."));

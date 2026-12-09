@@ -330,6 +330,242 @@ function instalarActivadorPozos() {
   console.log("Activador instalado: actualizarResumenPozos cada hora.");
 }
 
+/* ── Archivo de datos viejos ──
+   Mueve a otro libro ("TELNET Pozos histórico") las filas de DATOS, RESUMEN_POZOS y
+   EVENTOS_POZOS anteriores a los últimos `ARCH.meses` meses, para que este libro pese menos y
+   Google lo publique más rápido (la app y Looker leen de aquí).
+
+   USO:
+    1. Ejecute `archivarDatosPozos` tal cual (ARCH.aplicar = false): sólo informa en el registro
+       cuántas filas movería, de qué fechas y a qué libro. No cambia nada.
+    2. Si está bien, cambie ARCH.aplicar a true, guarde y ejecútela. Mueve tandas de
+       `ARCH.tanda` filas; si el registro dice "continúa pendiente", ejecútela otra vez hasta
+       que diga "terminado". Cada tanda se copia, se comprueba y sólo entonces se borra.
+    3. Regrese ARCH.aplicar a false. Opcional: ejecute `instalarActivadorArchivo` para que
+       corra sola el día 1 de cada mes (ya en modo aplicar).
+
+   El corte es al inicio de un día operativo (05:00), igual que los días del resumen, para que
+   la suma de "muestras" de RESUMEN_POZOS siga coincidiendo con las filas que quedan en DATOS
+   (la app la usa para pedir sólo los últimos 7 días). El estado del resumen (fila por la que
+   va) se corrige en la misma operación, con el candado puesto. */
+var ARCH = {
+  aplicar: false,
+  meses: 3,
+  tanda: 30000,
+  maxMs: 4.5 * 60 * 1000,
+  nombreLibro: "TELNET Pozos histórico",
+  claveLibro: "ARCH_POZOS_LIBRO", // id del libro de respaldo en uso
+  maxCeldas: 9000000, // Google permite 10 M de celdas por libro; al llegar aquí se abre otro
+};
+
+function archivarDatosPozos() {
+  archPozos(ARCH.aplicar);
+}
+
+function instalarActivadorArchivo() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    if (tr.getHandlerFunction() === "archivarDatosPozosMensual") ScriptApp.deleteTrigger(tr);
+  });
+  ScriptApp.newTrigger("archivarDatosPozosMensual").timeBased().onMonthDay(1).atHour(3).create();
+  console.log("Activador instalado: archivo de datos viejos el día 1 de cada mes, 03:00.");
+}
+
+function archivarDatosPozosMensual() {
+  archPozos(true);
+}
+
+/* Día operativo de corte: se archiva todo lo de días anteriores a éste */
+function archDiaCorte() {
+  var hoy = new Date(pozAhora());
+  hoy.setUTCMonth(hoy.getUTCMonth() - ARCH.meses);
+  return pozDia(hoy.getTime());
+}
+
+/* Fecha de una celda de resumen como "yyyy-MM-dd" (Sheets puede haberla convertido a fecha) */
+function archFechaTexto(v, zona) {
+  if (v instanceof Date) return Utilities.formatDate(v, zona, "yyyy-MM-dd");
+  return String(v || "").trim().slice(0, 10);
+}
+
+/* Cuántas filas desde la 2 son anteriores al corte (bloque continuo desde arriba) */
+function archContarDatos(datos, corteMs, maximo) {
+  var ultima = datos.getLastRow();
+  var n = 0;
+  var paso = 20000;
+  for (var fila = 2; fila <= ultima && n < maximo; fila += paso) {
+    var k = Math.min(paso, ultima - fila + 1);
+    var fechas = datos.getRange(fila, 1, k, 1).getDisplayValues();
+    for (var i = 0; i < fechas.length; i++) {
+      var ms = pozMs(fechas[i][0]);
+      if (ms != null && ms >= corteMs) return Math.min(n, maximo);
+      n++;
+    }
+  }
+  return Math.min(n, maximo);
+}
+
+function archContarResumen(sh, col, corteDia, zona) {
+  var ultima = sh.getLastRow();
+  if (ultima < 2) return 0;
+  var vals = sh.getRange(2, col, ultima - 1, 1).getValues();
+  var n = 0;
+  while (n < vals.length && archFechaTexto(vals[n][0], zona) < corteDia) n++;
+  return n;
+}
+
+/* Libro de respaldo en uso; abre uno nuevo si el actual ya no tiene lugar para `celdas` más */
+function archLibro(celdas, props) {
+  var id = props.getProperty(ARCH.claveLibro);
+  var libro = null;
+  if (id) {
+    try {
+      libro = SpreadsheetApp.openById(id);
+    } catch (e) {
+      libro = null;
+    }
+  }
+  if (libro) {
+    var usadas = libro.getSheets().reduce(function (a, sh) {
+      return a + sh.getMaxRows() * sh.getMaxColumns();
+    }, 0);
+    if (usadas + celdas <= ARCH.maxCeldas) return libro;
+  }
+  var nombre = ARCH.nombreLibro + " " + Utilities.formatDate(new Date(), POZ.zona, "yyyy-MM-dd");
+  libro = SpreadsheetApp.create(nombre);
+  props.setProperty(ARCH.claveLibro, libro.getId());
+  console.log("Libro de respaldo nuevo: " + nombre + " → " + libro.getUrl());
+  return libro;
+}
+
+/* Pestaña del respaldo con los mismos encabezados y número de columnas que el origen */
+function archPestana(libro, origen) {
+  var nombre = origen.getName();
+  var cols = origen.getLastColumn();
+  var sh = libro.getSheetByName(nombre);
+  if (!sh) {
+    sh = libro.insertSheet(nombre);
+    var hoja1 = libro.getSheetByName("Hoja 1") || libro.getSheetByName("Sheet1");
+    if (hoja1 && libro.getSheets().length > 1 && hoja1.getLastRow() === 0) libro.deleteSheet(hoja1);
+    sh.getRange(1, 1, 1, cols).setValues(origen.getRange(1, 1, 1, cols).getValues()).setFontWeight("bold");
+    sh.setFrozenRows(1);
+    if (sh.getMaxColumns() > cols) sh.deleteColumns(cols + 1, sh.getMaxColumns() - cols);
+    if (sh.getMaxRows() > 2) sh.deleteRows(3, sh.getMaxRows() - 2);
+  }
+  if (sh.getMaxColumns() < cols) sh.insertColumnsAfter(sh.getMaxColumns(), cols - sh.getMaxColumns());
+  return sh;
+}
+
+/* Copia las filas 2..n+1 de `origen` al final de `destino`, comprueba y las borra del origen.
+   La columna A se copia como texto, tal cual se ve (doPost y el resumen escriben fechas locales). */
+function archMover(origen, destino, n) {
+  var cols = origen.getLastColumn();
+  var valores = origen.getRange(2, 1, n, cols).getValues();
+  var colA = origen.getRange(2, 1, n, 1).getDisplayValues();
+  for (var i = 0; i < n; i++) valores[i][0] = colA[i][0];
+
+  var inicio = destino.getLastRow() + 1;
+  // Si una ejecución anterior se cortó después de copiar y antes de borrar, no duplicar
+  var yaCopiado = false;
+  if (inicio - 1 >= n + 1) {
+    var previo = destino.getRange(inicio - n, 1, n, 2).getDisplayValues();
+    yaCopiado =
+      previo[0][0] === colA[0][0] && previo[n - 1][0] === colA[n - 1][0] &&
+      String(previo[n - 1][1]) === String(valores[n - 1][1]);
+  }
+  if (!yaCopiado) {
+    var faltan = inicio + n - 1 - destino.getMaxRows();
+    if (faltan > 0) destino.insertRowsAfter(destino.getMaxRows(), faltan);
+    destino.getRange(inicio, 1, n, 1).setNumberFormat("@");
+    destino.getRange(inicio, 1, n, cols).setValues(valores);
+    SpreadsheetApp.flush();
+    var check = destino.getRange(destino.getLastRow() - n + 1, 1, n, 1).getDisplayValues();
+    if (check[0][0] !== colA[0][0] || check[n - 1][0] !== colA[n - 1][0])
+      throw new Error("La copia en " + destino.getName() + " no coincide; no se borró nada.");
+  }
+  origen.deleteRows(2, n);
+}
+
+function archPozos(aplicar) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) {
+    console.log("El resumen u otro archivo está corriendo; intente en unos minutos.");
+    return;
+  }
+  try {
+    var t0 = Date.now();
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var zona = ss.getSpreadsheetTimeZone();
+    var datos = ss.getSheetByName(POZ.hojaDatos);
+    var shDia = ss.getSheetByName(POZ.hojaDia);
+    var shEv = ss.getSheetByName(POZ.hojaEventos);
+    var props = PropertiesService.getScriptProperties();
+    var corteDia = archDiaCorte();
+    var corteMs = pozFinDia(corteDia) - POZ_DIA; // inicio del día operativo de corte
+    console.log("Corte: se archiva lo anterior a " + pozTexto(corteMs) + " (día operativo " + corteDia + ").");
+
+    // El resumen debe haber procesado ya las filas que se van a mover
+    var st = JSON.parse(props.getProperty(POZ.claveEstado) || "null");
+    if (!st) throw new Error("El resumen de pozos no tiene estado. Ejecute actualizarResumenPozos primero.");
+
+    var total = archContarDatos(datos, corteMs, Infinity);
+    var nDia = shDia ? archContarResumen(shDia, 1, corteDia, zona) : 0;
+    var nEv = shEv ? archContarResumen(shEv, 1, corteDia, zona) : 0;
+    if (total + 1 >= st.fila) {
+      throw new Error(
+        "El resumen va en la fila " + st.fila + " y hay " + total + " filas por archivar. " +
+          "Ejecute actualizarResumenPozos hasta que diga \"al día\" y vuelva a intentar.",
+      );
+    }
+
+    if (!aplicar) {
+      var rango = total
+        ? datos.getRange(2, 1, 1, 1).getDisplayValue() + " → " + datos.getRange(total + 1, 1, 1, 1).getDisplayValue()
+        : "—";
+      var libroId = props.getProperty(ARCH.claveLibro);
+      console.log(
+        "MODO PRUEBA (no se cambió nada)\n" +
+          "DATOS: " + total + " de " + (datos.getLastRow() - 1) + " filas por archivar (" + rango + ")\n" +
+          "RESUMEN_POZOS: " + nDia + " filas | EVENTOS_POZOS: " + nEv + " filas\n" +
+          "Libro de respaldo: " + (libroId ? SpreadsheetApp.openById(libroId).getUrl() : "se creará \"" + ARCH.nombreLibro + "\" en su Drive") +
+          "\nPara aplicar: ARCH.aplicar = true, guardar y ejecutar archivarDatosPozos.",
+      );
+      return;
+    }
+
+    var cols = datos.getLastColumn();
+    var libro = archLibro(Math.min(total, ARCH.tanda) * cols + (nDia + nEv) * 14, props);
+
+    // Resumen y eventos primero (son pocas filas): así la suma de muestras nunca pasa de DATOS
+    if (nDia) archMover(shDia, archPestana(libro, shDia), nDia);
+    if (nEv) archMover(shEv, archPestana(libro, shEv), nEv);
+
+    var movidas = 0;
+    var destino = archPestana(libro, datos);
+    while (movidas < total && Date.now() - t0 < ARCH.maxMs) {
+      var n = Math.min(ARCH.tanda, total - movidas);
+      // Libro lleno: seguir en uno nuevo
+      var lleno = archLibro(n * cols, props);
+      if (lleno.getId() !== libro.getId()) {
+        libro = lleno;
+        destino = archPestana(libro, datos);
+      }
+      archMover(datos, destino, n);
+      st.fila -= n;
+      props.setProperty(POZ.claveEstado, JSON.stringify(st));
+      movidas += n;
+      console.log("Tanda: " + n + " filas movidas (" + movidas + " de " + total + ").");
+    }
+
+    console.log(
+      "DATOS: " + movidas + " filas archivadas | RESUMEN_POZOS: " + nDia + " | EVENTOS_POZOS: " + nEv +
+        "\nRespaldo: " + libro.getUrl() +
+        (movidas < total ? "\nContinúa pendiente: ejecute archivarDatosPozos otra vez." : "\nTerminado."),
+    );
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* Vacía las pestañas de resumen y borra el estado para recalcular toda la historia.
    Las pestañas se conservan para no cambiar sus gid (la app las pide por gid). */
 function reiniciarResumenPozos() {
