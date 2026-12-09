@@ -528,6 +528,329 @@ const TRANSLATIONS = {
   },
 };
 
+/* Textos agregados después de la tabla original: "español": [inglés, chino].
+   Sólo llenan lo que falta en TRANSLATIONS; no reemplazan lo que ya estaba. */
+const I18N_EXTRA = {
+  // Tablero de inicio y listas
+  "sin datos desde": ["no data since", "无数据，自"],
+  "nivel alto": ["high level", "高液位"],
+  "nivel bajo": ["low level", "低液位"],
+  "sin lectura de nivel": ["no level reading", "无液位读数"],
+  inventario: ["inventory", "库存"],
+  "balance, última hora": ["balance, last hour", "平衡，最近一小时"],
+  alarma: ["alarm", "条报警"],
+  alarmas: ["alarms", "条报警"],
+  "Sin alarmas": ["No alarms", "无报警"],
+  "Último dato": ["Last data", "最新数据"],
+  Operando: ["Running", "运行中"],
+  operando: ["running", "运行"],
+  "Sin reportar desde": ["Not reporting since", "未上报，自"],
+  "Sin comunicación desde": ["No communication since", "通讯中断，自"],
+  "sin comunicación desde": ["no communication since", "通讯中断，自"],
+  "En paro desde": ["Stopped since", "停机，自"],
+  "en paro desde": ["stopped since", "停机，自"],
+  "Desde 05:00": ["Since 05:00", "自 05:00 起"],
+  paro: ["stopped", "停机"],
+  "sin comunicación": ["no communication", "通讯中断"],
+  "sin lecturas en 24 h": ["no readings in 24 h", "24 小时内无读数"],
+  "Cargando estado de campo…": ["Loading field status…", "正在加载现场状态…"],
+  "alarma activa": ["active alarm", "条活动报警"],
+  "alarmas activas": ["active alarms", "条活动报警"],
+  "Sin alarmas activas": ["No active alarms", "无活动报警"],
+  "equipos reportando": ["units reporting", "台设备在线上报"],
+  "Sin reportar en más de 7 días": ["Not reporting for more than 7 days", "超过 7 天未上报"],
+  "Disponibilidad desde 05:00": ["Availability since 05:00", "自 05:00 起运行率"],
+  "Velocidad, 24 h": ["Speed, 24 h", "转速，24 小时"],
+  "Actualizando desde Google Sheets...": ["Updating from Google Sheets...", "正在从 Google Sheets 更新..."],
+
+  // ERB E41
+  "Sin datos de la estación desde": ["No station data since", "站点无数据，自"],
+  "el equipo reporta": ["the unit reports", "设备上报"],
+  "Revisar sensor.": ["Check sensor.", "请检查传感器。"],
+  "Sin lecturas suficientes": ["Not enough readings", "读数不足"],
+  Estable: ["Stable", "稳定"],
+  Llenando: ["Filling", "进液中"],
+  Vaciando: ["Emptying", "出液中"],
+  "Inventario en tanques": ["Tank inventory", "储罐库存"],
+  de: ["of", "/"],
+  "con lectura": ["with reading", "有读数"],
+  "Balance neto, última hora": ["Net balance, last hour", "净平衡，最近一小时"],
+  "Día operativo desde las 05:00": ["Operating day from 05:00", "生产日自 05:00 起"],
+  recibido: ["received", "接收"],
+  enviado: ["sent", "外输"],
+  "por balance de nivel": ["by level balance", "按液位平衡计算"],
+  "Esquema de la ERB E41 con el nivel de cada tanque": ["E41 station diagram with each tank level", "E41 泵站示意图及各储罐液位"],
+  "Recibo de estaciones": ["Inflow from stations", "来自各站的来液"],
+  "SIN LECTURA": ["NO READING", "无读数"],
+  "Bombeo a Cab. Cacalilao": ["Pumping to Cacalilao header", "外输至 Cacalilao 汇管"],
+  Normal: ["Normal", "正常"],
+  "Nivel alto": ["High level", "高液位"],
+  "Nivel bajo": ["Low level", "低液位"],
+  "Sin lectura": ["No reading", "无读数"],
+  "El sensor reporta": ["The sensor reports", "传感器读数"],
+  "Tasa sin lecturas suficientes": ["Rate: not enough readings", "速率：读数不足"],
+  "nivel alto en": ["high level in", "到达高液位约需"],
+  "nivel bajo en": ["low level in", "到达低液位约需"],
+  "Lectura al final de cada hora": ["Reading at the end of each hour", "每小时末读数"],
+  "Lectura por minuto": ["Reading per minute", "每分钟读数"],
+  "No se pudo cargar la librería de gráficas. Revise la conexión y recargue.": [
+    "The chart library could not be loaded. Check the connection and reload.",
+    "无法加载图表库。请检查网络连接并刷新。",
+  ],
+  "Sin lecturas en este rango.": ["No readings in this range.", "此时间范围内无读数。"],
+  Hora: ["Hour", "小时"],
+  "Resumen no disponible por ahora.": ["Summary not available right now.", "暂无汇总数据。"],
+  Existencia: ["Stock", "存量"],
+  Cambio: ["Change", "变化"],
+  Recibido: ["Received", "接收"],
+  Enviado: ["Sent", "外输"],
+  "Día en curso": ["Current day", "当日"],
+  "Desde 05:00 hasta": ["From 05:00 to", "05:00 至"],
+  "Último cierre": ["Last close", "上次结算"],
+  "h con datos": ["h with data", "小时有数据"],
+  Cierre: ["Close", "结算"],
+  Horas: ["Hours", "小时"],
+  Avisos: ["Notices", "提示"],
+  "Recibido y enviado se calculan por balance de nivel de los tanques (los trasiegos entre tanques se cancelan); no sustituyen la medición.": [
+    "Received and sent are calculated from the tank level balance (transfers between tanks cancel out); they do not replace metering.",
+    "接收量和外输量按储罐液位平衡计算（储罐间倒罐相互抵消），不能替代计量。",
+  ],
+  "Inventario por tanque (bbl)": ["Inventory per tank (bbl)", "各储罐库存 (bbl)"],
+  "Cierre del día operativo (05:00)": ["Operating day close (05:00)", "生产日结算 (05:00)"],
+  "Gráfica de Nivel - Tanque": ["Level chart - Tank", "液位曲线 - 储罐"],
+
+  // Generadores
+  Código: ["Code", "代码"],
+  "Sin comunicación": ["No communication", "通讯中断"],
+  Falla: ["Fault", "故障"],
+  "Pozo en paro": ["Well stopped", "油井停机"],
+  "último estado conocido": ["last known state", "最后已知状态"],
+  "lecturas de": ["readings from", "读数时间"],
+  Alimenta: ["Feeds", "供电"],
+  "Controlador del generador": ["Generator controller", "发电机控制器"],
+  CONTROLADOR: ["CONTROLLER", "控制器"],
+  Carga: ["Load", "负载"],
+  "Horas de operación": ["Running hours", "运行小时"],
+  pendiente: ["pending", "待接入"],
+  "Últimas 24 h": ["Last 24 h", "最近 24 小时"],
+  "24 h hasta el último dato": ["24 h up to the last data", "截至最新数据的 24 小时"],
+  "Sin lecturas del generador en 24 h": ["No generator readings in 24 h", "24 小时内无发电机读数"],
+  Generadores: ["Generators", "发电机"],
+  "Lectura del controlador de cada sitio, con cada reporte del pozo": [
+    "Controller reading for each site, with every well report",
+    "各井场控制器读数，随油井每次上报更新",
+  ],
+  "dato que aún no envía el equipo de campo": ["data the field unit does not send yet", "现场设备尚未上传的数据"],
+  Potencia: ["Power", "功率"],
+  "Temperatura Gen.": ["Gen. temperature", "发电机温度"],
+  "RPM Gen.": ["Gen. RPM", "发电机转速"],
+  "Ver detalle": ["View detail", "查看详情"],
+  Estado: ["Status", "状态"],
+  Advertencia: ["Warning", "警告"],
+
+  // Pozos
+  "Este pozo no tiene lecturas en los últimos 7 días.": ["This well has no readings in the last 7 days.", "该井最近 7 天无读数。"],
+  "Descargar historia completa (~26 MB)": ["Download full history (~26 MB)", "下载完整历史数据（约 26 MB）"],
+  "Descargando historia completa de pozos...": ["Downloading full well history...", "正在下载油井完整历史数据..."],
+  "Valores de la última lectura con el pozo operando": ["Values from the last reading with the well running", "油井运行时的最后一次读数"],
+  "Señales que no reportan en 7 días": ["Signals not reporting in 7 days", "7 天内未上报的信号"],
+  "última lectura": ["last reading", "最后读数"],
+  "sin señal": ["no signal", "无信号"],
+  "No reporta en 7 días": ["Not reporting in 7 days", "7 天内未上报"],
+  Habitual: ["Usual", "常规范围"],
+  "Fuera de lo habitual": ["Out of usual range", "超出常规范围"],
+  "Hasta 7 días · los huecos son paros o pérdidas de comunicación": [
+    "Up to 7 days · gaps are stops or communication losses",
+    "最多 7 天 · 曲线中断表示停机或通讯中断",
+  ],
+  Disponibilidad: ["Availability", "运行率"],
+  Paros: ["Stops", "停机次数"],
+  Paro: ["Stopped", "停机"],
+  "Última lectura": ["Last reading", "最后读数"],
+  "Eventos recientes": ["Recent events", "最近事件"],
+  Tipo: ["Type", "类型"],
+  Inicio: ["Start", "开始"],
+  Fin: ["End", "结束"],
+  Detalle: ["Detail", "详情"],
+  "Sin paros ni pérdidas de comunicación registradas.": ["No stops or communication losses recorded.", "无停机或通讯中断记录。"],
+  "Paro = el variador reporta frecuencia 0. Sin comunicación = más de 30 min sin datos del pozo. Se listan paros de 15 min o más y pérdidas de comunicación de 1 h o más.": [
+    "Stop = the drive reports 0 frequency. No communication = more than 30 min without well data. Stops of 15 min or more and communication losses of 1 h or more are listed.",
+    "停机 = 变频器频率为 0。通讯中断 = 超过 30 分钟无油井数据。列出 15 分钟及以上的停机和 1 小时及以上的通讯中断。",
+  ],
+  "Variador y bomba": ["Drive and pump", "变频器与泵"],
+  Velocidad: ["Speed", "转速"],
+  Torque: ["Torque", "扭矩"],
+  Corriente: ["Current", "电流"],
+  "Voltaje de salida": ["Output voltage", "输出电压"],
+  "Presión en TP": ["Tubing pressure", "油管压力"],
+  Frecuencia: ["Frequency", "频率"],
+  "Voltaje L-L": ["Line voltage (L-L)", "线电压"],
+  Temperatura: ["Temperature", "温度"],
+  Generador: ["Generator", "发电机"],
+  Tendencias: ["Trends", "趋势"],
+  "Disponibilidad y paros (día operativo 05:00)": ["Availability and stops (operating day 05:00)", "运行率与停机（生产日 05:00）"],
+  "● En producción": ["● Producing", "● 生产中"],
+  "● En línea": ["● Online", "● 在线"],
+  "Última actualización: —": ["Last update: —", "最后更新：—"],
+
+  // Ajustes y usuarios
+  "Usuario actual": ["Current user", "当前用户"],
+  "Lista de usuarios": ["User list", "用户列表"],
+  "Agregar Usuario": ["Add user", "添加用户"],
+  "Agregar Usuarios": ["Add users", "添加用户"],
+  Nombre: ["Name", "姓名"],
+  Correo: ["Email", "邮箱"],
+  Rol: ["Role", "角色"],
+  Administrador: ["Administrator", "管理员"],
+  Supervisor: ["Supervisor", "主管"],
+  Operador: ["Operator", "操作员"],
+  Visitante: ["Visitor", "访客"],
+  "Permisos de su rol actual": ["Permissions of your current role", "当前角色权限"],
+  "Ver datos": ["View data", "查看数据"],
+  Permitido: ["Allowed", "允许"],
+  Denegado: ["Denied", "拒绝"],
+  "Editar configuraciones": ["Edit settings", "修改设置"],
+  "Exportar reportes": ["Export reports", "导出报告"],
+  "Gestionar usuarios": ["Manage users", "管理用户"],
+  "Cambiar mi contraseña": ["Change my password", "修改我的密码"],
+  "Contraseña actual": ["Current password", "当前密码"],
+  "Nueva contraseña (mín. 8)": ["New password (min. 8)", "新密码（至少 8 位）"],
+  "Confirmar contraseña": ["Confirm password", "确认密码"],
+  Actualizar: ["Update", "更新"],
+  "Cerrar sesión": ["Sign out", "退出登录"],
+  "Restablecer contraseña": ["Reset password", "重置密码"],
+  "Eliminar usuario": ["Delete user", "删除用户"],
+  Individual: ["Single", "单个"],
+  "Lote (Múltiple)": ["Batch (multiple)", "批量"],
+  "Nombre Completo": ["Full name", "全名"],
+  "Correo Electrónico": ["Email", "电子邮箱"],
+  "Contraseña temporal": ["Temporary password", "临时密码"],
+  "Rol del Usuario": ["User role", "用户角色"],
+  "Rol por Defecto": ["Default role", "默认角色"],
+  "Usuarios y Contraseñas (Uno por línea)": ["Users and passwords (one per line)", "用户和密码（每行一个）"],
+  "Pegue una lista. Formato: Nombre y Contraseña separados por un tabulador o espacio. El correo se autogenerará.": [
+    "Paste a list. Format: Name and Password separated by a tab or space. The email is generated automatically.",
+    "粘贴列表。格式：姓名和密码，以制表符或空格分隔。邮箱将自动生成。",
+  ],
+  Agregar: ["Add", "添加"],
+
+  // Entrada, portada y solicitud de acceso
+  "Monitoreo en tiempo real de operaciones y mantenimiento": ["Real-time monitoring of operations and maintenance", "生产运行与维护实时监控"],
+  "Monitoreo en tiempo real": ["Real-time monitoring", "实时监控"],
+  "Monitoreo en tiempo real de": ["Real-time monitoring of", "实时监控"],
+  "operaciones y mantenimiento": ["operations and maintenance", "生产运行与维护"],
+  "Visualiza el estado de tus estaciones, pozos y tanques al instante.": [
+    "See the status of your stations, wells and tanks instantly.",
+    "即时查看站点、油井和储罐状态。",
+  ],
+  "Alertas inteligentes": ["Smart alerts", "智能报警"],
+  "Recibe notificaciones y alertas ante cualquier anomalía.": ["Get notifications and alerts for any anomaly.", "出现任何异常时接收通知和报警。"],
+  "Datos y reportes": ["Data and reports", "数据与报告"],
+  "Genera reportes detallados y exporta la información que necesitas.": [
+    "Create detailed reports and export the information you need.",
+    "生成详细报告并导出所需信息。",
+  ],
+  "Sistema listo para monitoreo": ["System ready for monitoring", "系统已就绪"],
+  "Conectado y sincronizado": ["Connected and synchronized", "已连接并同步"],
+  "Conexión segura y cifrada": ["Secure, encrypted connection", "安全加密连接"],
+  Bienvenido: ["Welcome", "欢迎"],
+  "Plataforma inteligente para el monitoreo en tiempo real de estaciones y pozos, con datos precisos para decisiones más eficientes.": [
+    "Smart platform for real-time monitoring of stations and wells, with accurate data for better decisions.",
+    "站点和油井实时监控智能平台，以准确数据支持高效决策。",
+  ],
+  "Plataforma inteligente para visualizar, analizar y optimizar tus estaciones, pozos y tanques al instante.": [
+    "Smart platform to view, analyze and optimize your stations, wells and tanks instantly.",
+    "即时查看、分析和优化站点、油井和储罐的智能平台。",
+  ],
+  "Tiempo real": ["Real time", "实时"],
+  "Datos actualizados al instante": ["Data updated instantly", "数据即时更新"],
+  Confiable: ["Reliable", "可靠"],
+  "Información precisa y segura": ["Accurate, secure information", "信息准确安全"],
+  Eficiente: ["Efficient", "高效"],
+  "Decisiones basadas en datos": ["Data-driven decisions", "数据驱动决策"],
+  "Monitorea.": ["Monitor.", "监控。"],
+  "Analiza.": ["Analyze.", "分析。"],
+  "Optimiza.": ["Optimize.", "优化。"],
+  "Seleccione una estación": ["Select a station", "请选择站点"],
+  "Elija la estación de recolección y bombeo para visualizar los niveles de tanques.": [
+    "Choose the gathering and pumping station to view its tank levels.",
+    "选择集输泵站以查看储罐液位。",
+  ],
+  "Buscar estación...": ["Search station...", "搜索站点..."],
+  "Buscar ubicación...": ["Search location...", "搜索位置..."],
+  "Contactar al": ["Contact the", "联系"],
+  "Completa el formulario y un administrador se pondrá en contacto contigo.": [
+    "Fill in the form and an administrator will contact you.",
+    "填写表单，管理员将与您联系。",
+  ],
+  "Nombre completo": ["Full name", "全名"],
+  "Correo de contacto": ["Contact email", "联系邮箱"],
+  Mensaje: ["Message", "留言"],
+  Volver: ["Back", "返回"],
+  "Enviar solicitud": ["Send request", "发送申请"],
+  "Contactando al": ["Contacting the", "正在联系"],
+  "administrador...": ["administrator...", "管理员..."],
+  "Estamos enviando tu solicitud.": ["We are sending your request.", "正在发送您的申请。"],
+  "Un administrador te responderá": ["An administrator will reply", "管理员将尽快"],
+  "lo antes posible.": ["as soon as possible.", "回复您。"],
+  "Enviando solicitud": ["Sending request", "正在发送申请"],
+  "Tu mensaje está siendo enviado.": ["Your message is being sent.", "您的消息正在发送。"],
+  "En espera": ["Waiting", "等待中"],
+  "El administrador ha recibido tu solicitud.": ["The administrator has received your request.", "管理员已收到您的申请。"],
+  Completado: ["Completed", "已完成"],
+  "Te daremos una respuesta pronto.": ["We will reply soon.", "我们会尽快回复。"],
+  Información: ["Information", "信息"],
+  "No cierres la ventana. Serás redirigido automáticamente cuando tengamos respuesta.": [
+    "Do not close the window. You will be redirected automatically when we have a reply.",
+    "请勿关闭窗口。收到回复后将自动跳转。",
+  ],
+  "Enviando mensaje...": ["Sending message...", "正在发送消息..."],
+  "Por favor espera unos segundos": ["Please wait a few seconds", "请稍候几秒"],
+  "Volver al inicio de sesión": ["Back to sign in", "返回登录"],
+  "Versión 1.0.0": ["Version 1.0.0", "版本 1.0.0"],
+  Mapa: ["Map", "地图"],
+  "Tu nombre completo": ["Your full name", "您的全名"],
+  "Describe brevemente por qué necesitas acceso...": ["Briefly describe why you need access...", "请简要说明您需要访问的原因..."],
+};
+Object.keys(I18N_EXTRA).forEach(function (k) {
+  if (!(k in TRANSLATIONS.en)) TRANSLATIONS.en[k] = I18N_EXTRA[k][0];
+  if (!(k in TRANSLATIONS.zh)) TRANSLATIONS.zh[k] = I18N_EXTRA[k][1];
+});
+
+/* Texto fijo de index.html sin data-i18n: se traduce cada nodo de texto cuyo contenido
+   completo es una clave del diccionario. El original en español queda guardado para volver. */
+const _i18nOriginal = new WeakMap();
+function traducirTextoFijo(raiz) {
+  const lang = SETTINGS.idioma;
+  const dict = TRANSLATIONS[lang] || {};
+  const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      const p = n.parentElement;
+      if (!p || /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.tagName) || p.closest("[data-i18n]")) return NodeFilter.FILTER_REJECT;
+      return n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  const nodos = [];
+  while (walker.nextNode()) nodos.push(walker.currentNode);
+  nodos.forEach((n) => {
+    let orig = _i18nOriginal.get(n);
+    if (orig == null) {
+      const clave = n.nodeValue.replace(/\s+/g, " ").trim();
+      if (!(clave in TRANSLATIONS.en) && !(clave in TRANSLATIONS.zh)) return;
+      orig = n.nodeValue;
+      _i18nOriginal.set(n, orig);
+    }
+    const clave = orig.replace(/\s+/g, " ").trim();
+    n.nodeValue = lang === "es" || !dict[clave] ? orig : orig.replace(orig.trim(), dict[clave]);
+  });
+  // Placeholders sin data-i18n-placeholder
+  raiz.querySelectorAll("[placeholder]:not([data-i18n-placeholder])").forEach((inp) => {
+    if (!inp.dataset.i18nEsPh) inp.dataset.i18nEsPh = inp.placeholder;
+    const clave = inp.dataset.i18nEsPh;
+    inp.placeholder = lang === "es" || !dict[clave] ? clave : dict[clave];
+  });
+}
+
 /* ── Apply language: swap data-i18n text nodes ── */
 function applyLang() {
   const lang = SETTINGS.idioma;
@@ -544,6 +867,8 @@ function applyLang() {
       node.textContent = dict[key];
     }
   });
+
+  traducirTextoFijo(document.body);
 
   // Translate placeholder attributes
   document.querySelectorAll("[data-i18n-placeholder]").forEach(function (node) {
@@ -608,7 +933,16 @@ function applyLang() {
     l.textContent = online ? _t("Conectado") : _t("Sin conexión");
   });
 
+  // Topbar of the current view
+  if (typeof _cur !== "undefined" && _cur && !/-detail$/.test(_cur) && TOPBAR_INFO[_cur]) {
+    el("topbar-title").textContent = _t(TOPBAR_INFO[_cur].title);
+    el("topbar-sub").textContent = _t(TOPBAR_INFO[_cur].sub);
+  }
+
   // Re-render current dynamic views if visible
+  if (typeof updateHomeStats === "function" && el("view-home") && !el("view-home").classList.contains("hidden")) {
+    updateHomeStats();
+  }
   if (
     typeof renderERBList === "function" &&
     el("view-erb") &&
@@ -2976,10 +3310,10 @@ function renderMapMarkers() {
           : "#4a5a6e";
     const statusTxt =
       s.estado === "online"
-        ? "En línea"
+        ? _t("En línea")
         : s.estado === "warning"
-          ? "Advertencia"
-          : "Sin conexión";
+          ? _t("Advertencia")
+          : _t("Sin conexión");
     const icon = L.divIcon({
       className: "",
       iconAnchor: [0, 0],
@@ -2990,7 +3324,7 @@ function renderMapMarkers() {
     });
     const mk = L.marker([s.lat, s.lng], { icon }).addTo(_map);
     mk.bindPopup(
-      `<b style="color:#4d9ffc">${esc(s.nombre)}</b><br/>${esc(s.ubicacion)}<br/>Estado: ${statusTxt}`,
+      `<b style="color:#4d9ffc">${esc(s.nombre)}</b><br/>${esc(s.ubicacion)}<br/>${_t("Estado")}: ${statusTxt}`,
     );
     mk.on("click", () =>
       navigate("erb-detail", { id: s.id, nombre: s.nombre }),
@@ -3015,10 +3349,10 @@ function renderMapMarkers() {
           : "#4a5a6e";
     const statusTxt =
       p.estado === "online"
-        ? "En producción"
+        ? _t("En producción")
         : p.estado === "warning"
-          ? "Advertencia"
-          : "Sin conexión";
+          ? _t("Advertencia")
+          : _t("Sin conexión");
     const icon = L.divIcon({
       className: "",
       iconAnchor: [0, 0],
@@ -3031,25 +3365,25 @@ function renderMapMarkers() {
     const lt = p.latest || {};
     const popupRows = [
       lt.ptp != null
-        ? `<tr><td>Presión TP</td><td><b>${lt.ptp.toFixed(0)} PSI</b></td></tr>`
+        ? `<tr><td>${_t("Presión en TP")}</td><td><b>${lt.ptp.toFixed(0)} PSI</b></td></tr>`
         : "",
       lt.temp != null
-        ? `<tr><td>Temperatura Gen.</td><td><b>${lt.temp.toFixed(1)} °C</b></td></tr>`
+        ? `<tr><td>${_t("Temperatura Gen.")}</td><td><b>${lt.temp.toFixed(1)} °C</b></td></tr>`
         : "",
       lt.vll != null
-        ? `<tr><td>Voltaje L-L</td><td><b>${lt.vll.toFixed(1)} V</b></td></tr>`
+        ? `<tr><td>${_t("Voltaje L-L")}</td><td><b>${lt.vll.toFixed(1)} V</b></td></tr>`
         : "",
       lt.freq != null
-        ? `<tr><td>Frecuencia</td><td><b>${lt.freq.toFixed(1)} Hz</b></td></tr>`
+        ? `<tr><td>${_t("Frecuencia")}</td><td><b>${lt.freq.toFixed(1)} Hz</b></td></tr>`
         : "",
       lt.gRPM != null
-        ? `<tr><td>RPM Gen.</td><td><b>${lt.gRPM.toFixed(0)}</b></td></tr>`
+        ? `<tr><td>${_t("RPM Gen.")}</td><td><b>${lt.gRPM.toFixed(0)}</b></td></tr>`
         : "",
       lt.I != null
-        ? `<tr><td>Corriente</td><td><b>${lt.I.toFixed(1)} A</b></td></tr>`
+        ? `<tr><td>${_t("Corriente")}</td><td><b>${lt.I.toFixed(1)} A</b></td></tr>`
         : "",
       lt.par != null
-        ? `<tr><td>Torque</td><td><b>${lt.par.toFixed(0)} lb-ft</b></td></tr>`
+        ? `<tr><td>${_t("Torque")}</td><td><b>${lt.par.toFixed(0)} lb-ft</b></td></tr>`
         : "",
     ]
       .filter(Boolean)
@@ -3060,7 +3394,7 @@ function renderMapMarkers() {
         <div class="mp-sub">${esc(p.sector)} &bull; <span style="color:${dot}">● ${statusTxt}</span></div>
         ${popupRows ? `<table class="mp-table">${popupRows}</table>` : ""}
         <div style="margin-top:.5rem;text-align:right">
-          <span class="mp-link" data-view="pozo-detail" data-nombre="${esc(p.nombre)}">Ver detalle →</span>
+          <span class="mp-link" data-view="pozo-detail" data-nombre="${esc(p.nombre)}">${_t("Ver detalle")} →</span>
         </div>
       </div>`,
       { maxWidth: 260 },
